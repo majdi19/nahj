@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark light">
+<title>مِداد</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script>
+// المظهر المحفوظ يُطبَّق قبل أول رسم (لا وميض): الوضع، الخط، الألوان، حجم الخط وتباعد السطور
+(function () {
+  try {
+    // المحفوظ تحت المفاتيح القديمة («noon.») بينتقل مرة وحدة للجديدة، فما بيضيع إشي من الإعدادات والمسودات
+    for (var i = localStorage.length - 1; i >= 0; i--) {
+      var ok = localStorage.key(i);
+      if (ok && ok.indexOf('noon.') === 0 && localStorage.getItem('nahj.' + ok.slice(5)) === null) localStorage.setItem('nahj.' + ok.slice(5), localStorage.getItem(ok));
+    }
+    var g = function (k) { return localStorage.getItem('nahj.' + k); }, r = document.documentElement;
+    var t = g('theme'); if (['light', 'dark', 'sepia', 'contrast', 'contrast-light'].indexOf(t) >= 0) r.dataset.theme = t;
+    var f = g('font'); if (f === 'plex' || f === 'naskh' || f === 'kufi') r.dataset.font = f;
+    r.dataset.latin = g('latin') === 'plex' ? 'plex' : 'cascadia';
+    r.dataset.panel = g('panel') === 'bottom' ? 'bottom' : 'side';
+    var sp = +g('split'); if (sp >= 25 && sp <= 80) r.style.setProperty('--split', String(Math.round(sp)));
+    var sb = +g('splitBottom'); if (sb >= 25 && sb <= 85) r.style.setProperty('--split-bottom', String(Math.round(sb)));
+    ['uiSymbols', 'uiStatus'].forEach(function (k) { if (g(k) === 'off') r.dataset[k] = 'off'; });
+    r.dataset.colours = g('colours') === 'a' ? 'a' : 'b';
+    var s = +g('fs'); if (s >= 14 && s <= 26) r.style.setProperty('--fs', s + 'px');
+    var l = +g('lh'); if (l >= 1 && l <= 2.3) r.style.setProperty('--lh', String(Math.max(1.7, l)));
+    r.dataset.lines = g('lines') === 'each' ? 'each' : 'rtl';
+    r.dataset.mirror = g('mirror') === 'off' ? 'off' : 'on';
+  } catch (e) { /* التخزين غير متاح */ }
+})();
+// نسخة الشغل بـIndexedDB (mirror.js): فتحها بياخد عشرات المللي ثانية وmain.js بيستنّاها، فبتنفتح من هون بالتوازي مع تحميله
+(function () {
+  try {
+    var q = indexedDB.open('nahj', 1);
+    window.__nahjDb = new Promise(function (res) {
+      q.onupgradeneeded = function () { q.result.createObjectStore('m'); };
+      q.onsuccess = function () { res(q.result); };
+      q.onerror = q.onblocked = function () { res(null); };
+    });
+  } catch (e) { /* التخزين مسكّر: بنكمّل بدونها */ }
+})();
+</script>
+</head>
+<body>
+<header id="topbar" class="bar">
+      <strong class="brand">نهج</strong>
+      <span class="file" title="اسم الملف"><span id="fname">بدون عنوان.nahj</span><i id="dirty" class="dot" hidden title="تغييرات غير محفوظة"></i></span>
+      <div class="menuwrap">
+        <button id="btn-file" data-cmd="menu.file" class="ghost" aria-haspopup="menu" aria-expanded="false">ملف</button>
+        <div id="menu-file" class="menu" role="menu" hidden>
+          <button role="menuitem" id="mi-new" data-cmd="file.new"><span>جديد</span><kbd>Ctrl+N</kbd></button>
+          <button role="menuitem" id="open" data-cmd="file.open"><span>فتح…</span><kbd>Ctrl+O</kbd></button>
+          <button role="menuitem" id="mi-folder" hidden><span>فتح مجلد…</span></button>
+          <button role="menuitem" id="save" data-cmd="file.save"><span>حفظ</span><kbd>Ctrl+S</kbd></button>
+          <button role="menuitem" id="saveas" data-cmd="file.saveas"><span>حفظ باسم…</span></button>
+          <button role="menuitem" id="mi-publish" data-cmd="publish"><span>تصدير كملف</span></button>
+          <div id="backups" hidden></div>
+        </div>
+      </div>
+      <button id="btn-explorer" class="ghost icon" data-cmd="explorer.toggle" aria-expanded="false" aria-controls="explorer" title="لوحة الملفات (Ctrl+B)" aria-label="الملفات"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M13 3.5v13"/></svg></button>
+      <div id="tabbar" class="tabbar">
+        <div class="tabs-list" role="tablist" aria-label="الملفات المفتوحة"></div>
+        <button id="tab-new" class="tab-new" type="button" data-cmd="file.new" title="ملف جديد (Ctrl+N)" aria-label="ملف جديد"></button>
+      </div>
+      <button id="btn-learn" data-cmd="learn" class="ghost" title="أمثلة نهج">أمثلة</button>
+      <span class="bar-gap" aria-hidden="true"></span>
+      <div class="menuwrap">
+        <button id="btn-gear" data-cmd="menu.gear" class="ghost icon" aria-haspopup="menu" aria-expanded="false" title="إعدادات وأدوات" aria-label="إعدادات وأدوات"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M8.7 2.5h2.6l.4 2.1 1.4.8 2-.7 1.3 2.3-1.6 1.4v1.6l1.6 1.4-1.3 2.3-2-.7-1.4.8-.4 2.1H8.7l-.4-2.1-1.4-.8-2 .7-1.3-2.3 1.6-1.4V8.4L3.6 7l1.3-2.3 2 .7 1.4-.8z"/></svg></button>
+        <div id="menu-gear" class="menu" role="menu" hidden>
+          <button role="menuitem" data-cmd="menu.look"><span>المظهر</span></button>
+          <button role="menuitem" data-cmd="settings.open"><span>الإعدادات</span><kbd>Ctrl+,</kbd></button>
+          <hr>
+          <button role="menuitem" id="mi-form" data-cmd="form.toggle"><span>صياغة: مختصرة أو مسرودة</span></button>
+          <button role="menuitem" id="topy" data-cmd="topy"><span>حوّل إلى بايثون (تجريبي)</span></button>
+          <button role="menuitem" data-cmd="find"><span>بحث</span><kbd>Ctrl+F</kbd></button>
+          <button role="menuitem" data-cmd="palette.commands"><span>لوحة الأوامر</span><kbd>Ctrl+Shift+P</kbd></button>
+          <button role="menuitem" id="mi-guide" data-cmd="guide.tab"><span>الدليل</span><kbd>F1</kbd></button>
+          <button role="menuitem" id="mi-console" data-cmd="console.toggle"><span>الطرفية</span></button>
+          <hr class="n-only">
+          <button role="menuitem" class="n-only" id="mi-debug" data-cmd="debug.start"><span>خطوة خطوة</span></button>
+          <button role="menuitem" class="n-only" data-cmd="explorer.toggle"><span>لوحة الملفات</span><kbd>Ctrl+B</kbd></button>
+        </div>
+        <div id="menu-look" class="menu look" role="dialog" aria-label="المظهر" hidden>
+          <div class="sec">الوضع</div>
+          <div id="look-themes" class="chips" role="group" aria-label="الوضع"></div>
+          <hr>
+          <div class="sec">الخط</div>
+          <button role="menuitemradio" data-font="plex" style="font-family: 'IBM Plex Sans Arabic', sans-serif"><span>بلكس</span><i class="tick"></i></button>
+          <button role="menuitemradio" data-font="naskh" style="font-family: 'Noto Naskh Arabic', serif"><span>نسخ</span><i class="tick"></i></button>
+          <button role="menuitemradio" data-font="kufi" style="font-family: 'Noto Kufi Arabic', sans-serif"><span>كوفي</span><i class="tick"></i></button>
+          <hr>
+          <div class="step">
+            <span class="sec">حجم الخط</span>
+            <span class="stepper"><button id="fs-inc" type="button" aria-label="تكبير الخط" title="Ctrl + =">+</button><output id="fs-val">18</output><button id="fs-dec" type="button" aria-label="تصغير الخط" title="Ctrl + -">−</button></span>
+          </div>
+          <div class="step">
+            <span class="sec">تباعد السطور</span>
+            <span class="stepper"><button id="lh-inc" type="button" aria-label="زيادة التباعد">+</button><output id="lh-val">1.9</output><button id="lh-dec" type="button" aria-label="إنقاص التباعد">−</button></span>
+          </div>
+          <hr>
+          <div class="sec">الألوان</div>
+          <button role="menuitemradio" data-colours="a"><span>هادئة</span><i class="tick"></i></button>
+          <button role="menuitemradio" data-colours="b"><span>أوضح</span><i class="tick"></i></button>
+          <hr>
+          <div class="sec">اتجاه الأسطر</div>
+          <button role="menuitemradio" data-lines="rtl"><span>كل الأسطر من اليمين</span><i class="tick"></i></button>
+          <button role="menuitemradio" data-lines="each"><span>اتجاه مستقل لكل سطر</span><i class="tick"></i></button>
+          <hr>
+          <button role="menuitemcheckbox" id="opt-mirror" aria-checked="true"><span>اعكس شكل القسمة في الأسطر العربية</span><i class="tick"></i></button>
+          <hr>
+          <button type="button" id="look-reset" class="txt-row"><span>استعادة الافتراضي</span></button>
+          <button type="button" class="txt-row" data-cmd="settings.open"><span>كل الإعدادات…</span><kbd>Ctrl+,</kbd></button>
+        </div>
+      </div>
+      <button id="btn-debug" data-cmd="debug.start" class="ghost outline" title="شغّل البرنامج خطوة خطوة">خطوة خطوة</button>
+      <button id="run" data-cmd="run" class="primary" disabled title="تشغيل (Ctrl+Enter)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z"/></svg><span>شغّل</span></button>
+      <button id="stop" data-cmd="stop" class="stop" hidden title="إيقاف التشغيل (Ctrl+C)"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1"/></svg><span>أوقف</span></button>
+</header>
+<div id="anchors" hidden>
+  <button id="btn-guide" data-cmd="guide" type="button" aria-expanded="false">الدليل</button>
+</div>
+<div id="app">
+  <section class="col col-editor" aria-label="المحرر">
+    <div id="work" class="work">
+      <aside id="explorer" class="explorer" aria-label="الملفات" hidden>
+        <div class="ex-head"><strong class="ex-title">الملفات</strong><span class="grow"></span><button class="txt ex-close" type="button" data-cmd="explorer.toggle" aria-label="أغلق لوحة الملفات" title="أغلق (Ctrl+B)">×</button></div>
+        <div class="ex-body" role="tree" aria-label="الملفات"></div>
+      </aside>
+      <div id="panes" class="panes">
+        <div id="pane1" class="pane1">
+          <div id="pane1-head" class="pane2-head" hidden><span id="pane1-name" class="pane2-name"></span></div>
+          <div id="editor" class="editor"></div>
+        </div>
+        <div id="pane2" class="pane2" role="group" aria-label="الجهة الثانية" hidden>
+          <div id="pane2-head" class="pane2-head"><span id="pane2-name" class="pane2-name"></span><span class="grow"></span><button class="txt" type="button" data-cmd="split.toggle" title="أغلق التقسيم">أغلق التقسيم</button></div>
+          <div id="editor2" class="editor"></div>
+        </div>
+      </div>
+      <nav id="blockmap" class="blockmap" aria-label="خريطة البرنامج" hidden></nav>
+    </div>
+    <footer class="statusbar">
+      <nav id="symbols" class="symbols" aria-label="رموز سريعة"></nav>
+      <div class="pos"><span id="pos"></span></div>
+    </footer>
+  </section>
+  <div id="divider" class="divider" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="80" aria-valuenow="62" aria-label="تغيير عرض المحرر"></div>
+  <section class="col col-out" aria-label="الناتج">
+    <header class="out-head">
+      <div class="out-tabs" role="tablist" aria-label="اللوحة">
+        <button id="tab-output" class="out-tab" type="button" role="tab" data-cmd="output.show" aria-selected="true">الناتج</button>
+        <button id="tab-learn" class="out-tab" type="button" role="tab" data-cmd="learn" aria-selected="false">أمثلة</button>
+        <button id="tab-guide" class="out-tab" type="button" role="tab" data-cmd="guide.tab" aria-selected="false">الدليل</button>
+      </div>
+      <span id="done" class="status" role="status" hidden></span>
+      <span class="grow"></span>
+      <button id="copy" data-cmd="output.copy" class="txt" type="button" hidden>نسخ</button>
+      <button id="clear" data-cmd="output.clear" class="txt" type="button" hidden>مسح</button>
+    </header>
+    <div class="out-body" id="out-body">
+      <div id="out"></div>
+      <div id="empty" class="empty start-card"><p id="empty-t">اكتب برنامجك ثم اضغط «شغّل». يظهر الناتج هنا.</p><kbd dir="ltr">Ctrl + Enter</kbd>
+        <p class="start-links"><button id="start-examples" class="link" type="button" data-cmd="examples">أمثلة</button></p></div>
+      <div id="repl" class="repl" dir="rtl"><span class="repl-prompt" aria-hidden="true">جرّب سطرًا›</span><div class="repl-input"></div></div>
+      <div id="more" class="more" hidden><span id="more-n"></span><button id="to-end" class="txt" type="button">إلى آخر الناتج</button></div>
+    </div>
+    <section id="stage" class="stage" aria-label="سطح اللعبة" hidden>
+      <canvas id="stage-canvas" width="640" height="480" tabindex="0" aria-label="سطح اللعبة: اضغط عليه ثم استعمل الأسهم والمسافة"></canvas>
+      <div id="stage-err" class="stage-err" hidden></div>
+      <p class="stage-hint">اضغط على السطح، ثم استعمل الأسهم والمسافة. <span id="stage-fps"></span></p>
+    </section>
+    <section id="guide" class="guide" aria-label="الدليل" hidden>
+      <div class="g-top">
+        <input id="g-q" type="search" placeholder="قل، لكل، قائمة" dir="auto" autocomplete="off" spellcheck="false" aria-label="ابحث في الدليل">
+        <span id="g-count" class="g-count"></span>
+      </div>
+      <div id="g-list" class="g-list"></div>
+    </section>
+    <section id="learn" class="learn" aria-label="تعلّم" hidden></section>
+    <section id="py" class="py" aria-label="بايثون" hidden>
+      <div class="py-top">
+        <strong>بايثون</strong>
+        <button id="py-contest" class="switch" type="button" role="switch" aria-checked="false"><i aria-hidden="true"></i>وضع المسابقة</button>
+        <span class="grow"></span>
+        <button id="py-copy" class="txt" type="button">نسخ</button>
+        <button id="py-save" class="txt" type="button">احفظ كـ <bdi dir="ltr">.py</bdi></button>
+        <button id="py-close" class="txt" type="button">إغلاق</button>
+      </div>
+      <div id="py-errs"></div>
+      <div id="py-code" class="py-code" dir="ltr"></div>
+    </section>
+  </section>
+</div>
+<button id="zen-exit" class="zen-exit" type="button" data-cmd="view.zen" title="اخرج من وضع التركيز (Esc)">اخرج من وضع التركيز</button>
+<div id="store-warn" class="store-warn" role="alert" hidden>الحفظ التلقائي لا يعمل في هذا المتصفح: إن أغلقته ضاع عملك. احفظه في ملف (Ctrl+S).</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
