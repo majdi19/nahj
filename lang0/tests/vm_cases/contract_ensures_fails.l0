@@ -1,0 +1,7 @@
+-- A2 parity: يضمن is checked at run time by the tree interpreter, so the VM must not skip it (it falls back).
+اطبع "قبل"
+عرّف ف ن
+    يضمن النتيجة أكبر من 10
+    أرجع ن + 1
+اطبع ف 3
+اطبع "بعد"

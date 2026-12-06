@@ -1,0 +1,21 @@
+نداء kernel32.CreateWaitableTimerExW 0 0 2 2031619
+كتلة 8
+نداء kernel32.QueryPerformanceFrequency 100000
+نداء kernel32.QueryPerformanceCounter 100000
+نداء kernel32.SetWaitableTimer 9001 100000 0 0 0 0
+مدة_المؤقت -146666
+نداء kernel32.WaitForSingleObject 9001 4294967295
+نداء kernel32.QueryPerformanceCounter 100000
+نداء kernel32.SetWaitableTimer 9001 100000 0 0 0 0
+مدة_المؤقت -146666
+نداء kernel32.WaitForSingleObject 9001 4294967295
+نداء kernel32.QueryPerformanceCounter 100000
+نداء kernel32.SetWaitableTimer 9001 100000 0 0 0 0
+مدة_المؤقت -146666
+نداء kernel32.WaitForSingleObject 9001 4294967295
+نداء kernel32.QueryPerformanceCounter 100000
+نداء kernel32.QueryPerformanceCounter 100000
+نداء kernel32.SetWaitableTimer 9001 100000 0 0 0 0
+مدة_المؤقت -146666
+نداء kernel32.WaitForSingleObject 9001 4294967295
+== رمز الخروج 0

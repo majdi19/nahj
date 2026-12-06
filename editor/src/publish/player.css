@@ -1,0 +1,39 @@
+:root { color-scheme: light dark; --bg: #FCFBF8; --panel: #F3F0E9; --fg: #23262B; --muted: #6F7378; --line: #DDD8CC; --acc: #1F7A68; --on-acc: #FFFFFF; --err: #B3372F; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1A1C1F; --panel: #22252A; --fg: #E4E2DC; --muted: #9A9D9B; --line: #30343A; --acc: #45B39B; --on-acc: #0E1A17; --err: #EB8A84; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0 auto; max-width: 760px; min-height: 100vh; min-height: 100dvh; padding: 0 16px; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: 400 16px/1.8 "IBM Plex Sans Arabic", "Segoe UI", system-ui, "Noto Naskh Arabic", Tahoma, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 0 10px; border-bottom: 1px solid var(--line); }
+h1 { flex: 1 1 160px; margin: 0; font-size: 19px; line-height: 1.6; overflow-wrap: anywhere; }
+button { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 15px; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+#again, form button { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+#halt { color: var(--err); border-color: var(--err); }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+main { flex: 1; padding: 12px 0; }
+#out { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-family: "Noon Mono", "IBM Plex Sans Arabic", "Courier New", "DejaVu Sans Mono", "Segoe UI", "Noto Naskh Arabic", Tahoma, monospace; overflow-x: auto; }
+#out:empty { display: none; }
+.line { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: isolate; text-align: start; }
+.line[dir="ltr"] { text-align: right; }
+.nb { white-space: pre; } /* «كلمة عدد» (player.js): ما بينكسر بينهم */
+.ans { color: var(--acc); font-weight: 600; unicode-bidi: isolate; }
+.note { color: var(--muted); }
+form { display: flex; gap: 8px; margin-top: 10px; }
+input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 2px solid var(--acc); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }
+.err { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-inline-start: 4px solid var(--err); border-radius: 8px; }
+.err h2 { margin: 0 0 4px; font-size: 16px; color: var(--err); }
+.err p { margin: 2px 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#status { color: var(--muted); font-size: 14px; }
+#status:empty { display: none; }
+#status.bad { color: var(--err); }
+footer { padding: 10px 0 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+/* اللعبة */
+#stage { display: block; width: min(100%, 640px, max(260px, calc((100vh - 400px) * 4 / 3))); aspect-ratio: 4 / 3; margin: 0 auto; background: #000; border-radius: 8px; touch-action: none; }
+#pad { direction: ltr; display: grid; grid-template-columns: repeat(3, 64px); grid-template-areas: ". up ." "left down right" "space space space"; gap: 6px; justify-content: center; margin: 12px 0 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#pad button { min-height: 48px; padding: 0; font-size: 20px; touch-action: none; background: var(--panel); }
+#pad button:active { background: var(--acc); color: var(--on-acc); }
+#pad [data-key="ArrowUp"] { grid-area: up; }
+#pad [data-key="ArrowLeft"] { grid-area: left; }
+#pad [data-key="ArrowDown"] { grid-area: down; }
+#pad [data-key="ArrowRight"] { grid-area: right; }
+#pad [data-key="space"] { grid-area: space; font-size: 15px; }

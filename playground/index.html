@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ملعب «نهج»</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --panel: #ffffff; --ink: #1f2328; --muted: #6b6f76;
+    --line: #e3dfd6; --accent: #0f6e5a; --accent-ink: #ffffff;
+    --err-bg: #fff3f1; --err-ink: #a1261b; --ok: #1a7f37; --code-bg: #fbfaf7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171a; --panel: #1d2024; --ink: #e8e6e1; --muted: #9a9ea6;
+      --line: #2e3238; --accent: #3fb68f; --accent-ink: #0d1411;
+      --err-bg: #2a1a18; --err-ink: #ff9b8f; --ok: #56d364; --code-bg: #181a1e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Segoe UI", "Noto Sans Arabic", Tahoma, sans-serif; font-size: 16px;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 14px 22px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  header .tag { color: var(--muted); font-size: 14px; }
+  header .spacer { flex: 1; }
+  select, button, textarea { font: inherit; color: inherit; }
+  select {
+    padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  }
+  button.run {
+    padding: 8px 22px; border: 0; border-radius: 8px; cursor: pointer;
+    background: var(--accent); color: var(--accent-ink); font-weight: 700;
+  }
+  button.run:disabled { opacity: .6; cursor: wait; }
+  main {
+    display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; padding: 16px 22px;
+    height: calc(100vh - 66px);
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; height: auto; } }
+  .pane {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .pane h2 {
+    margin: 0; padding: 10px 14px; font-size: 14px; font-weight: 600; color: var(--muted);
+    border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center;
+  }
+  .pane h2 .hint { font-weight: 400; margin-inline-start: auto; font-size: 13px; }
+  .editor-wrap { position: relative; flex: 1; display: flex; min-height: 320px; background: var(--code-bg); }
+  .gutter {
+    padding: 14px 8px; min-width: 42px; text-align: center; color: var(--muted);
+    font: 15px/1.7 Consolas, "Cascadia Mono", monospace; user-select: none;
+    border-inline-end: 1px solid var(--line); overflow: hidden; white-space: pre;
+  }
+  textarea.code {
+    flex: 1; border: 0; outline: none; resize: none; padding: 14px; background: transparent;
+    font: 18px/1.6 "Segoe UI", "Noto Naskh Arabic", Tahoma, sans-serif;
+    tab-size: 4; white-space: pre; overflow: auto; direction: rtl; unicode-bidi: plaintext;
+  }
+  .side { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+  textarea.input {
+    border: 0; outline: none; resize: vertical; min-height: 70px; padding: 10px 14px;
+    background: var(--code-bg); font-size: 16px;
+  }
+  pre.out {
+    flex: 1; margin: 0; padding: 14px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    font: 17px/1.7 "Segoe UI", "Noto Sans Arabic", Tahoma, sans-serif; unicode-bidi: plaintext;
+  }
+  pre.out .err { display: block; background: var(--err-bg); color: var(--err-ink); padding: 10px 12px; border-radius: 8px; margin-top: 8px; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.ok { color: var(--ok); }
+  .status.bad { color: var(--err-ink); }
+  .legend { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>ملعب «نهج»</h1>
+  <span class="tag">جرّب لغة البرمجة العربية من هون، بدون تثبيت</span>
+  <span class="spacer"></span>
+  <label class="legend" for="examples">أمثلة:</label>
+  <select id="examples"><option>بيتحمّل...</option></select>
+  <button class="run" id="run" title="Ctrl+Enter">شغّل ▶</button>
+</header>
+<main>
+  <section class="pane">
+    <h2>الكود <span class="hint">Ctrl+Enter للتشغيل · Tab = أربع مسافات</span></h2>
+    <div class="editor-wrap">
+      <div class="gutter" id="gutter">1</div>
+      <textarea class="code" id="code" spellcheck="false" autocomplete="off"></textarea>
+    </div>
+  </section>
+  <div class="side">
+    <section class="pane" style="flex: 0 0 auto">
+      <h2>المدخلات <span class="hint">كل سطر جواب لـ«اسأل»</span></h2>
+      <textarea class="input" id="input" spellcheck="false"></textarea>
+    </section>
+    <section class="pane" style="flex: 1">
+      <h2>النتيجة <span class="status" id="status"></span></h2>
+      <pre class="out" id="out">اختار مثال أو اكتب كود، واضغط «شغّل».</pre>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const code = $("code"), gutter = $("gutter"), out = $("out"), status = $("status");
+let examples = [];
+
+function updateGutter() {
+  const n = code.value.split("\n").length;
+  gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n");
+  gutter.scrollTop = code.scrollTop;
+}
+code.addEventListener("input", updateGutter);
+code.addEventListener("scroll", () => (gutter.scrollTop = code.scrollTop));
+
+code.addEventListener("keydown", (e) => {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    insert("    ");
+  } else if (e.key === "Enter" && !e.ctrlKey) {
+    // keep the current line's indentation
+    e.preventDefault();
+    const start = code.selectionStart;
+    const lineStart = code.value.lastIndexOf("\n", start - 1) + 1;
+    const indent = (code.value.slice(lineStart, start).match(/^ */) || [""])[0];
+    insert("\n" + indent);
+  } else if (e.key === "Enter" && e.ctrlKey) {
+    e.preventDefault();
+    run();
+  }
+});
+function insert(text) {
+  const s = code.selectionStart, t = code.selectionEnd;
+  code.value = code.value.slice(0, s) + text + code.value.slice(t);
+  code.selectionStart = code.selectionEnd = s + text.length;
+  updateGutter();
+}
+
+async function loadExamples() {
+  const sel = $("examples");
+  try {
+    examples = await (await fetch("/api/examples")).json();
+  } catch {
+    sel.innerHTML = "<option>ما قدرت أجيب الأمثلة</option>";
+    return;
+  }
+  sel.innerHTML = examples
+    .map((ex, i) => `<option value="${i}">${ex.works ? "✓" : "⏳"} ${ex.title}${ex.works ? "" : " (لسا ما بيشتغل)"}</option>`)
+    .join("");
+  sel.onchange = () => pick(+sel.value);
+  if (examples.length) pick(0);
+}
+function pick(i) {
+  const ex = examples[i];
+  code.value = ex.code;
+  $("input").value = ex.input || "";
+  updateGutter();
+  out.textContent = ex.works ? "جاهز. اضغط «شغّل»." : "هاد المثال لسا ما بيشتغل بالنسخة الحالية، بس تقدر تجربه وتشوف رسالة الخطأ.";
+  status.textContent = "";
+}
+
+async function run() {
+  const btn = $("run");
+  btn.disabled = true;
+  status.className = "status";
+  status.textContent = "بيشتغل...";
+  try {
+    const r = await (await fetch("/api/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: code.value, input: $("input").value }),
+    })).json();
+    out.textContent = r.stdout || "";
+    if (r.stderr) {
+      const e = document.createElement("span");
+      e.className = "err";
+      e.textContent = r.stderr.trim();
+      out.appendChild(e);
+    }
+    if (!r.stdout && !r.stderr) out.textContent = "(البرنامج اشتغل وما طبع إشي)";
+    status.className = "status " + (r.ok ? "ok" : "bad");
+    status.textContent = (r.ok ? "✓ اشتغل" : "✗ في خطأ") + ` · ${r.ms} ملّي ثانية`;
+  } catch (err) {
+    out.textContent = "ما قدرت أوصل للخادم. تأكد إنه شغّال.";
+    status.className = "status bad";
+    status.textContent = "";
+  } finally {
+    btn.disabled = false;
+  }
+}
+$("run").onclick = run;
+// heartbeat: lets the launcher stop the server after the page is closed
+const ping = () => fetch("/api/ping").catch(() => {});
+ping();
+setInterval(ping, 5000);
+updateGutter();
+loadExamples();
+</script>
+</body>
+</html>

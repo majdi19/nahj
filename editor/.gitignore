@@ -1,0 +1,7 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+src/generated-lang.js
+src/generated-guide.js
+src/generated-lessons.js

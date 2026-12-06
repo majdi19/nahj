@@ -1,0 +1,16 @@
+{
+  "x64_compile_peak_mb": 450,
+  "binary_kb": 2400,
+  "wasm_kb": 1050,
+  "wasm_gzip_kb": 380,
+  "binary_full_kb": 2800,
+  "tools_wasm_kb": 520,
+  "tools_wasm_gzip_kb": 220,
+  "publish_wasm_kb": 970,
+  "publish_page_kb": 715,
+  "startup_ms": 25,
+  "vm_fib_ms": 75,
+  "vm_loop_sum_ms": 260,
+  "vm_list_build_ms": 110,
+  "vm_str_concat_ms": 1200
+}

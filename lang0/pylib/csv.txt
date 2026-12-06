@@ -1,0 +1,29 @@
+# وحدة الجداول (csv) - قراءة وكتابة ملفات القيم المفصولة
+وحدة جداول = csv
+وحدة جدول = csv
+
+# القراءة والكتابة
+دالة قارئ = reader
+دالة كاتب = writer
+نوع مقروء = DictReader
+نوع مكتوب = DictWriter
+
+# اللهجات (طرق تنسيق الملف)
+نوع لهجة = Dialect
+نوع إكسل = excel
+نوع جدولي = excel_tab
+دالة سجّل = register_dialect
+دالة ألغِ = unregister_dialect
+دالة احصل = get_dialect
+دالة لهجات = list_dialects
+دالة سعة = field_size_limit
+
+# طرق الاقتباس
+ثابت كل = QUOTE_ALL
+ثابت أدنى = QUOTE_MINIMAL
+ثابت لارقمي = QUOTE_NONNUMERIC
+ثابت بدون = QUOTE_NONE
+
+# أدوات أخرى
+نوع محلل = Sniffer
+نوع عطل = Error

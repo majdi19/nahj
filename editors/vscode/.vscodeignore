@@ -1,0 +1,5 @@
+scripts/**
+.gitignore
+**/*.map
+node_modules/.bin/**
+node_modules/@vscode/vsce/**

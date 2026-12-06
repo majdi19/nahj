@@ -1,0 +1,15 @@
+# وحدة قاعدة: قاعدة بيانات صغيرة داخل ملف واحد
+وحدة قاعدة = sqlite3
+دالة اتصل = connect
+نوع اتصال = Connection
+نوع مؤشر = Cursor
+نوع سطر = Row
+نوع عطل = Error
+دالة نفذ = Cursor.execute
+دالة التزم = Connection.commit
+دالة تراجع = Connection.rollback
+دالة أغلق = Connection.close
+دالة اجلب = Cursor.fetchone
+دالة جميع = Cursor.fetchall
+ثابت نسخة = sqlite_version
+ثابت نمط = paramstyle

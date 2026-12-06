@@ -1,0 +1,97 @@
+نداء user32.SetProcessDpiAwarenessContext -4
+كتلة 80
+نداء kernel32.GetModuleHandleW 0
+نداء user32.LoadCursorW 0 32512
+نص_عريض 1 «NahjWindow»
+نداء user32.RegisterClassExW 100000
+بنية WNDCLASSEXW 80 0 0 0 0 0 0 0 0 16 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 64 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 96 77 47 0 0 0 0 0 0 0 0 0 0 0 0 0
+كتلة 16
+نداء user32.GetDpiForSystem
+نداء user32.AdjustWindowRectExForDpi 100096 13238272 0 0 96
+نداء kernel32.GetModuleHandleW 0
+نص_عريض 0 «أحداث»
+نص_عريض 1 «NahjWindow»
+نداء user32.CreateWindowExW 0 3100000 3000000 13238272 -2147483648 -2147483648 26 39 0 0 4194304 0
+نداء user32.GetDC 5001
+نداء gdi32.CreateCompatibleDC 5500
+نداء user32.ReleaseDC 5001 5500
+كتلة 48
+كتلة 16
+نداء gdi32.CreateDIBSection 6001 100128 0 100192 0 0
+بنية BITMAPINFOHEADER 40 0 0 0 20 0 0 0 246 255 255 255 1 0 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+نداء gdi32.SelectObject 6001 6002
+نداء gdi32.GetStockObject 18
+نداء gdi32.GetStockObject 19
+نداء gdi32.SelectObject 6001 7018
+نداء gdi32.SelectObject 6001 7019
+نداء gdi32.SetBkMode 6001 1
+نداء gdi32.SetTextAlign 6001 2
+نداء gdi32.SetDCBrushColor 6001 16777215
+نداء gdi32.GetStockObject 18
+نداء user32.FillRect 6001 100096 7018
+مستطيل 0 0 20 10 لون 16777215
+حارس_العرض
+نداء user32.ShowWindow 5001 5
+نداء user32.UpdateWindow 5001
+كتلة 48
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+حدث حركة 10 20 «»
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+حدث ضغط 300 200 «أيسر»
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+حدث ضغط -5 7 «أيمن»
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+حدث مفتاح 0 0 «a»
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+حدث مفتاح 0 0 «ن»
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+حدث مفتاح 0 0 «يسار»
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+حدث مفتاح 0 0 «مسافة»
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+حدث مفتاح 0 0 «إدخال»
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+نداء user32.DestroyWindow 5001
+نداء user32.PeekMessageW 100224 0 0 0 1
+حدث إغلاق 0 0 «»
+بعد الإغلاق إغلاق
+بعد الإغلاق إغلاق
+نداء gdi32.SetDCBrushColor 6001 8421504
+نداء gdi32.GetStockObject 18
+نداء user32.FillRect 6001 100096 7018
+مستطيل 0 0 20 10 لون 8421504
+تمام
+== رمز الخروج 0

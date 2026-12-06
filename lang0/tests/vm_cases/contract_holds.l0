@@ -1,0 +1,6 @@
+-- A2 parity: a function with satisfied contracts runs the same on both engines.
+عرّف ف ن
+    يشترط ن أكبر من 0
+    يضمن النتيجة أكبر من ن
+    أرجع ن * 2
+اطبع ف 4

@@ -1,0 +1,14 @@
+# وحدة دقيق: أعداد عشرية دقيقة بلا أخطاء التقريب
+وحدة دقيق = decimal
+نوع عشري = Decimal
+نوع سياق = Context
+دالة سياقي = getcontext
+دالة ضبط = setcontext
+دالة محلي = localcontext
+دالة قرب = Decimal.quantize
+دالة جذر = Decimal.sqrt
+دالة لوغ = Decimal.ln
+دالة أس = Decimal.exp
+ثابت منتصف = ROUND_HALF_UP
+ثابت نزول = ROUND_DOWN
+ثابت صعود = ROUND_UP

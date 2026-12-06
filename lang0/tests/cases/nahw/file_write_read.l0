@@ -1,0 +1,6 @@
+اكتب "سطر أول" في "nahw_file_write_read.txt"
+حسب اقرأ "nahw_file_write_read.txt"
+    حالة نجاح ن
+        اطبع ن
+    حالة فشل ر
+        اطبع "فشل"

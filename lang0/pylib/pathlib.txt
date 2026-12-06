@@ -1,0 +1,28 @@
+# وحدة المسارات (pathlib) - التعامل مع الملفات والمجلدات بالكائنات
+وحدة مسارات = pathlib
+
+# الأنواع
+نوع مسار = Path
+نوع نقي = PurePath
+نوع يونكس = PosixPath
+نوع ويندوز = WindowsPath
+
+# دوال المسار (طرق الكائن تُستدعى بتمرير المسار أولًا)
+دالة وجد = Path.exists
+دالة ملف = Path.is_file
+دالة دليل = Path.is_dir
+دالة محتوى = Path.read_text
+دالة دوّن = Path.write_text
+دالة أنشئ = Path.mkdir
+دالة امسح = Path.unlink
+دالة غيّر = Path.rename
+دالة كامل = Path.resolve
+دالة امتداد = Path.with_suffix
+دالة محتويات = Path.iterdir
+دالة تصفّح = Path.glob
+دالة عميق = Path.rglob
+دالة معلومات = Path.stat
+دالة اتحد = Path.joinpath
+دالة نسبي = Path.relative_to
+دالة بيت = Path.home
+دالة حالي = Path.cwd

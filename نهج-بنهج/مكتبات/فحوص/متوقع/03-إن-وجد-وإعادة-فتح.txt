@@ -1,0 +1,90 @@
+نداء user32.SetProcessDpiAwarenessContext -4
+كتلة 80
+نداء kernel32.GetModuleHandleW 0
+نداء user32.LoadCursorW 0 32512
+نص_عريض 1 «NahjWindow»
+نداء user32.RegisterClassExW 100000
+بنية WNDCLASSEXW 80 0 0 0 0 0 0 0 0 16 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 64 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 96 77 47 0 0 0 0 0 0 0 0 0 0 0 0 0
+كتلة 16
+نداء user32.GetDpiForSystem
+نداء user32.AdjustWindowRectExForDpi 100096 13238272 0 0 96
+نداء kernel32.GetModuleHandleW 0
+نص_عريض 0 «أولى»
+نص_عريض 1 «NahjWindow»
+نداء user32.CreateWindowExW 0 3100000 3000000 13238272 -2147483648 -2147483648 14 37 0 0 4194304 0
+نداء user32.GetDC 5001
+نداء gdi32.CreateCompatibleDC 5500
+نداء user32.ReleaseDC 5001 5500
+كتلة 48
+كتلة 16
+نداء gdi32.CreateDIBSection 6001 100128 0 100192 0 0
+بنية BITMAPINFOHEADER 40 0 0 0 8 0 0 0 248 255 255 255 1 0 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+نداء gdi32.SelectObject 6001 6002
+نداء gdi32.GetStockObject 18
+نداء gdi32.GetStockObject 19
+نداء gdi32.SelectObject 6001 7018
+نداء gdi32.SelectObject 6001 7019
+نداء gdi32.SetBkMode 6001 1
+نداء gdi32.SetTextAlign 6001 2
+نداء gdi32.SetDCBrushColor 6001 16777215
+نداء gdi32.GetStockObject 18
+نداء user32.FillRect 6001 100096 7018
+مستطيل 0 0 8 8 لون 16777215
+حارس_العرض
+نداء user32.ShowWindow 5001 5
+نداء user32.UpdateWindow 5001
+كتلة 48
+نداء user32.PeekMessageW 100224 0 0 0 1
+حدث «» 0 0
+نداء user32.PeekMessageW 100224 0 0 0 1
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+حدث «ضغط» 1 2
+نداء user32.PeekMessageW 100224 0 0 0 1
+حدث «» 0 0
+نداء user32.PeekMessageW 100224 0 0 0 1
+رسالة_مبعوثة WM_CLOSE
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+نداء user32.DestroyWindow 5001
+نداء user32.PeekMessageW 100224 0 0 0 1
+حدث «إغلاق» 0 0
+مفتوحة خطأ
+نداء gdi32.SelectObject 6001 6003
+نداء gdi32.DeleteObject 6002
+نداء gdi32.DeleteDC 6001
+نداء user32.GetDpiForSystem
+نداء user32.AdjustWindowRectExForDpi 100096 13238272 0 0 96
+نداء kernel32.GetModuleHandleW 0
+نص_عريض 0 «تانية»
+نص_عريض 1 «NahjWindow»
+نداء user32.CreateWindowExW 0 3100000 3000000 13238272 -2147483648 -2147483648 18 35 0 0 4194304 0
+نداء user32.GetDC 5001
+نداء gdi32.CreateCompatibleDC 5500
+نداء user32.ReleaseDC 5001 5500
+نداء gdi32.CreateDIBSection 6001 100128 0 100192 0 0
+بنية BITMAPINFOHEADER 40 0 0 0 12 0 0 0 250 255 255 255 1 0 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+نداء gdi32.SelectObject 6001 6002
+نداء gdi32.GetStockObject 18
+نداء gdi32.GetStockObject 19
+نداء gdi32.SelectObject 6001 7018
+نداء gdi32.SelectObject 6001 7019
+نداء gdi32.SetBkMode 6001 1
+نداء gdi32.SetTextAlign 6001 2
+نداء gdi32.SetDCBrushColor 6001 16777215
+نداء gdi32.GetStockObject 18
+نداء user32.FillRect 6001 100096 7018
+مستطيل 0 0 12 6 لون 16777215
+حارس_العرض
+نداء user32.ShowWindow 5001 5
+نداء user32.UpdateWindow 5001
+مفتوحة صح
+نداء user32.GetMessageW 100224 0 0 0
+نداء user32.TranslateMessage 100224
+نداء user32.DispatchMessageW 100224
+حدث «ضغط» 3 4
+نداء user32.GetMessageW 100224 0 0 0
+نداء kernel32.GetLastError
+خطأ_نافذة: ويندوز رفض قراءة الأحداث (رمز 5)
+== رمز الخروج 1
+== خطأ [X006]: لا يوجد مفتاح "توقف" في القاموس.

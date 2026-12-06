@@ -1,0 +1,27 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "مِداد",
+  "version": "0.1.0",
+  "identifier": "app.noon.editor",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://127.0.0.1:5183"
+  },
+  "app": {
+    "windows": [
+      { "label": "main", "title": "مِداد", "width": 1280, "height": 800, "minWidth": 900, "minHeight": 560, "center": true, "resizable": true, "fullscreen": false, "visible": false }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": false,
+    "publisher": "Majdi Shadi Khaleel",
+    "copyright": "© 2026 Majdi Shadi Khaleel (MIT OR Apache-2.0)",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "fileAssociations": [
+      { "ext": ["nahj"], "name": "ملف نهج", "description": "برنامج بلغة نهج", "role": "Editor", "mimeType": "text/x-nahj" },
+      { "ext": ["nahj"], "name": "ملف نهج (قديم)", "description": "برنامج بلغة نهج بامتداد nahj القديم", "role": "Editor", "mimeType": "text/x-nahj" },
+      { "ext": ["l0"], "name": "ملف نهج (قديم)", "description": "برنامج بلغة نهج بالامتداد القديم", "role": "Editor", "mimeType": "text/x-nahj" }
+    ]
+  }
+}

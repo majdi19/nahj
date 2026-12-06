@@ -1,0 +1,34 @@
+/* «العرض» (قطعة): بيتحمّل مع show.js. تنسيق نتيجة البرهان بـverify/verify.css (مشترك مع «تحقّق») */
+.showbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; padding: 7px 14px; background: var(--panel); border-bottom: 2px solid var(--acc); }
+.showbar .sb-text { flex: 1 1 420px; min-width: 0; }
+.showbar .sb-head { display: flex; align-items: baseline; gap: 10px; }
+.showbar .sb-num { color: var(--muted); font-size: 12.5px; }
+.showbar .sb-title { font-size: 16px; }
+.showbar .sb-cap { font-size: 14.5px; line-height: 1.7; }
+.showbar .sb-actions { display: flex; gap: 8px; }
+.showbar .txt { height: 32px; font-size: 14px; }
+.showbar .txt:disabled { opacity: .4; cursor: default; }
+/* أثناء العرض: إشي ما إله دعوة فيه بيختفي (دعوة الدروس ولوحتها، وزر حفظ بايثون) */
+:root[data-show="on"] :is(#lesson, #lesson-invite, #py-save) { display: none; }
+/* شرح خطأ التشغيل بيذكر أمر الطرفية بحروف لاتينية: بالعرض بيكفي عنوان الخطأ ومكانه، والبرهان هو الخطوة الجاية */
+:root[data-show="on"] #out .err-help { display: none; }
+/* وبالمحرر السطر بس بيتعلّم: نص الخطأ بالناتج، مرة وحدة */
+:root[data-show="on"] .cm-errtitle { display: none; }
+/* الهاتف: الشريط مدمج (الشرح بيتمرّر لو طال) وأزراره 40px */
+@media (max-width: 720px) and (pointer: coarse) {
+  .showbar { gap: 4px 6px; padding: 4px 8px; }
+  .showbar .sb-text { flex: 1 0 100%; }
+  .showbar .sb-title { font-size: 15px; }
+  .showbar .sb-cap { max-height: 4.8em; overflow-y: auto; font-size: 13.5px; line-height: 1.6; }
+  .showbar button.txt, .showbar button.primary, .showbar button.stop { height: 40px; min-width: 48px; padding: 0 8px; }
+  .showbar button[data-show="exit"] { margin-inline-start: auto; }
+  :root[data-kb] .showbar .sb-cap { display: none; }
+  /* محطة «القيم»: البرنامج كله (11 سطر) لازم يبان وقيمته جنبه: خط أصغر، والناتج (تلات أسطر) بياخد 160px بس، وشريط الرموز بيختفي لحد ما تطلع لوحة المفاتيح */
+  .showbar[data-step="live"] + #app:not(:has(:where(#guide:not([hidden]), #py:not([hidden]), #learn:not([hidden]), .ask-in))) { grid-template-rows: minmax(0, 1fr) 6px 160px; }
+  .showbar[data-step="live"] + #app .cm-scroller { font-size: 14.5px; line-height: 1.6; }
+  /* والأسطر بتلتف: قيمة سطر «اطبع» الطويلة بتنزل تحته كاملة بدل ما تنقص من الطرف */
+  .showbar[data-step="live"] + #app .cm-content { padding-block: 4px; white-space: pre-wrap; overflow-wrap: anywhere; flex-shrink: 1; min-width: 0; }
+  .showbar[data-step="live"] + #app .cm-line.cm-live::after { max-width: calc(100% - 4ch); }
+  .showbar[data-step="live"] + #app .cm-gutterElement { line-height: calc(14.5px * 1.6); }
+  :root:not([data-kb]) .showbar[data-step="live"] + #app .statusbar { display: none; }
+}

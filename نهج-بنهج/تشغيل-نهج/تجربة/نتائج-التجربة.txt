@@ -1,0 +1,36 @@
+runtime module bytes: 791
+OK   E1 rec group (12 types) + runtime module validates  -> valid
+OK   E2 $str reaches JS as an opaque object  -> typeof=object proto=null keys=[]
+OK   E2 str_len("مرحبا") via export = 10 UTF-8 bytes  -> 10
+OK   E2 round trip through linear memory (output path)  -> مرحبا
+OK   E2 JS -> wasm -> JS keeps identity of the GC object
+     kind(5) = i31
+     kind(-5) = i31
+     kind(2**30-1) = i31
+     kind(2**30) = foreign
+     kind(2**40) = foreign
+     kind(1.5) = foreign
+     kind(10n**30n) = foreign
+     kind("hi" (JS string)) = foreign
+     kind(true) = foreign
+     kind(undefined) = foreign
+     kind({}) = foreign
+OK   E3 JS integers in [-2^30, 2^30-1] arrive as i31ref
+OK   E3 JS safe integers outside the i31 range arrive as opaque foreign values (NOT i31, NOT $int)
+OK   E3 JS strings, booleans, bigints arrive as opaque foreign values
+OK   E3 i31ref goes back to JS as a plain number
+OK   E3 foreign values round-trip unchanged through anyref
+OK   E4 add(i31,i31) stays in wasm  -> 5
+OK   E4 i31 overflow leaves through js.mk as a JS number  -> 1073741824
+OK   E4 non-i31 operands fall back to the JS add  -> ab
+OK   E5 $list push x1000 (growth), get, kind  -> len=1000
+OK   E6 consumer module with its own copy of the rec group validates  -> valid
+OK   E6 ref.cast to the consumer's OWN $str accepts the runtime's $str (identical rec group = same type)  -> 10
+OK   E6 consumer calls the runtime export directly as import rt.str_len (wasm to wasm)
+OK   E6 a constant global of type anyref can hold a $str made by the runtime (new WebAssembly.Global)
+OK   E6 same types in a DIFFERENT order are different types: cast traps  -> threw RuntimeError: illegal cast
+OK   E6 a SUBSET of the rec group (only the 8 types a module uses) is NOT the same type: cast traps  -> threw RuntimeError: illegal cast
+OK   E7 1 MB text out: linear-memory copy vs per-byte str_byte  -> memory 3.11 ms, per-byte calls 32.5 ms (10x slower)
+OK   E7 JS to wasm call cost  -> 27 ns per call
+OK   E8 js-string builtins: wasm reads a JS string length with no JS import  -> 11
+ALL OK

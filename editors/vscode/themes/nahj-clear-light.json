@@ -1,0 +1,104 @@
+{
+  "name": "نهج — أوضح (فاتح)",
+  "type": "light",
+  "colors": {
+    "editor.background": "#FCFBF8",
+    "editor.foreground": "#23262B",
+    "editorLineNumber.foreground": "#6F7378",
+    "sideBar.background": "#F3F0E9",
+    "editorError.foreground": "#B3372F"
+  },
+  "tokenColors": [
+    {
+      "scope": [
+        "keyword.control.lang0",
+        "keyword.declaration.lang0",
+        "keyword.declaration.function.lang0",
+        "keyword.declaration.type.lang0",
+        "keyword.other.lang0",
+        "constant.language.boolean.lang0",
+        "constant.language.none.lang0"
+      ],
+      "settings": {
+        "foreground": "#2F5FA8",
+        "fontStyle": "bold"
+      }
+    },
+    {
+      "scope": [
+        "keyword.other.preposition.lang0",
+        "keyword.operator.word.lang0",
+        "keyword.operator.comparison.lang0",
+        "keyword.operator.arithmetic.lang0",
+        "keyword.operator.assignment.lang0"
+      ],
+      "settings": {
+        "foreground": "#5C636B"
+      }
+    },
+    {
+      "scope": [
+        "entity.name.function.lang0",
+        "entity.name.type.lang0"
+      ],
+      "settings": {
+        "foreground": "#8A5A00"
+      }
+    },
+    {
+      "scope": [
+        "variable.other.definition.lang0",
+        "variable.other.constant.lang0"
+      ],
+      "settings": {
+        "foreground": "#0F766E"
+      }
+    },
+    {
+      "scope": [
+        "support.function.builtin.lang0"
+      ],
+      "settings": {
+        "foreground": "#7C3AED"
+      }
+    },
+    {
+      "scope": [
+        "string.quoted.double.lang0"
+      ],
+      "settings": {
+        "foreground": "#2E7140"
+      }
+    },
+    {
+      "scope": [
+        "constant.character.escape.lang0",
+        "punctuation.section.interpolation.begin.lang0",
+        "punctuation.section.interpolation.end.lang0"
+      ],
+      "settings": {
+        "foreground": "#B0531E"
+      }
+    },
+    {
+      "scope": [
+        "constant.numeric.lang0"
+      ],
+      "settings": {
+        "foreground": "#B0531E",
+        "fontStyle": "bold"
+      }
+    },
+    {
+      "scope": [
+        "comment.line.double-dash.lang0",
+        "comment.line.number-sign.lang0"
+      ],
+      "settings": {
+        "foreground": "#767A75",
+        "fontStyle": ""
+      }
+    }
+  ],
+  "semanticHighlighting": true
+}

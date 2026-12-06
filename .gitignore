@@ -1,0 +1,17 @@
+target/
+*.swp
+nahw_file_*.txt
+tmp_file_test_*.txt
+lang0/tests/cases/nahw/*.txt
+.pio-venv/
+.pio/
+**/.pio/
+.pio-core/
+.z3-venv/
+editors/vscode/server/
+editors/vscode/*.vsix
+editors/vscode/node_modules/
+__pycache__/
+
+# حزم الإصدار
+إطلاق/مخرج/

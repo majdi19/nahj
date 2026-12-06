@@ -1,0 +1,96 @@
+نداء user32.SetProcessDpiAwarenessContext -4
+كتلة 80
+نداء kernel32.GetModuleHandleW 0
+نداء user32.LoadCursorW 0 32512
+نص_عريض 1 «NahjWindow»
+نداء user32.RegisterClassExW 100000
+بنية WNDCLASSEXW 80 0 0 0 0 0 0 0 0 16 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 64 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 96 77 47 0 0 0 0 0 0 0 0 0 0 0 0 0
+كتلة 16
+نداء user32.GetDpiForSystem
+نداء user32.AdjustWindowRectExForDpi 100096 13238272 0 0 96
+نداء kernel32.GetModuleHandleW 0
+نص_عريض 0 «رسم»
+نص_عريض 1 «NahjWindow»
+نداء user32.CreateWindowExW 0 3100000 3000000 13238272 -2147483648 -2147483648 46 59 0 0 4194304 0
+نداء user32.GetDC 5001
+نداء gdi32.CreateCompatibleDC 5500
+نداء user32.ReleaseDC 5001 5500
+كتلة 48
+كتلة 16
+نداء gdi32.CreateDIBSection 6001 100128 0 100192 0 0
+بنية BITMAPINFOHEADER 40 0 0 0 40 0 0 0 226 255 255 255 1 0 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+نداء gdi32.SelectObject 6001 6002
+نداء gdi32.GetStockObject 18
+نداء gdi32.GetStockObject 19
+نداء gdi32.SelectObject 6001 7018
+نداء gdi32.SelectObject 6001 7019
+نداء gdi32.SetBkMode 6001 1
+نداء gdi32.SetTextAlign 6001 2
+نداء gdi32.SetDCBrushColor 6001 16777215
+نداء gdi32.GetStockObject 18
+نداء user32.FillRect 6001 100096 7018
+مستطيل 0 0 40 30 لون 16777215
+حارس_العرض
+نداء user32.ShowWindow 5001 5
+نداء user32.UpdateWindow 5001
+مفتوحة صح
+نداء gdi32.SetDCBrushColor 6001 255
+نداء gdi32.GetStockObject 18
+نداء user32.FillRect 6001 100096 7018
+مستطيل 2 3 12 9 لون 255
+نداء gdi32.GdiFlush
+كتلة 48
+نداء gdiplus.GdiplusStartup 100248 100224 0
+نداء gdiplus.GdipCreateFromHDC 6001 100256
+نداء gdiplus.GdipSetSmoothingMode 11001 4
+نداء gdiplus.GdipCreateSolidFill 4278190335 100264
+نداء gdiplus.GdipFillEllipseI 11001 11002 17 7 16 16
+نداء gdi32.GdiFlush
+نداء gdiplus.GdipCreatePen1 4278222848 1065353216 2 100264
+نداء gdiplus.GdipDrawLineI 11001 11003 0 29 39 20
+نداء gdi32.SetDCBrushColor 6001 0
+نداء gdi32.GetStockObject 18
+نداء user32.FillRect 6001 100096 7018
+مستطيل 100 100 105 105 لون 0
+نداء gdi32.GdiFlush
+نص_عريض 1 «Segoe UI»
+نداء gdi32.CreateFontW -24 0 0 0 400 0 0 0 1 0 0 4 0 3100000
+نداء gdi32.SelectObject 6001 8001
+نداء gdi32.SetTextColor 6001 0
+نص_عريض 0 «أهلًا يا نهج»
+نداء kernel32.lstrlenW 3000000
+نداء gdi32.ExtTextOutW 6001 38 18 128 0 3000000 11 0
+نص_عريض 1 «Segoe UI»
+نداء gdi32.CreateFontW -12 0 0 0 400 0 0 0 1 0 0 4 0 3100000
+نداء gdi32.SelectObject 6001 8002
+نداء gdi32.DeleteObject 8001
+نداء gdi32.SetTextColor 6001 42495
+نص_عريض 0 «42»
+نداء kernel32.lstrlenW 3000000
+نداء gdi32.ExtTextOutW 6001 38 2 128 0 3000000 2 0
+نداء gdi32.SetTextColor 6001 0
+نص_عريض 0 «تاني»
+نداء kernel32.lstrlenW 3000000
+نداء gdi32.ExtTextOutW 6001 38 2 128 0 3000000 4 0
+نداء gdi32.GdiFlush
+نداء user32.InvalidateRect 5001 0 0
+نداء user32.UpdateWindow 5001
+كتلة 48
+نداء user32.PeekMessageW 100288 0 0 0 0
+نداء gdi32.GdiFlush
+كتلة 64
+نص_عريض 0 «رسم.bmp»
+نداء kernel32.CreateFileW 3000000 1073741824 0 0 2 128 0
+نداء kernel32.WriteFile 9500 100352 54 100192 0
+نداء kernel32.WriteFile 9500 10000000 4800 100192 0
+نداء kernel32.CloseHandle 9500
+بصمة_BMP 40x30 بايتات=4854 المعلن=4854 sha256=6b98e640ae7f3161
+حفظ صح
+نداء gdi32.GdiFlush
+نص_عريض 0 «لا/يوجد.bmp»
+نداء kernel32.CreateFileW 3000000 1073741824 0 0 2 128 0
+حفظ فاشل خطأ
+نداء user32.DestroyWindow 5001
+نداء user32.PeekMessageW 100288 0 0 0 1
+مفتوحة خطأ
+== رمز الخروج 0

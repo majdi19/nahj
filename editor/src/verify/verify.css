@@ -1,0 +1,22 @@
+/* نتيجة البرهان: لوحة «تحقّق» ولوحة «العرض». بيتحمّل مع view.js أول استعمال */
+.sv-out { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px; }
+.sv-out .sv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; font-size: 18px; }
+.sv-out .sv-badge { display: inline-block; padding: 4px 18px; border-radius: 8px; border: 2px solid var(--muted); font-size: 24px; }
+.sv-out .sv-badge.proved { color: #2e8b47; border-color: #2e8b47; }
+.sv-out .sv-badge.failed { color: var(--err); border-color: var(--err); }
+.sv-out .sv-say { color: var(--muted); font-size: 15px; line-height: 1.9; }
+.sv-out .sv-row { margin: 6px 0; font-size: 15px; line-height: 1.8; overflow-wrap: anywhere; }
+.sv-out .sv-bad { color: var(--err); font-size: 17px; font-weight: 600; }
+.sv-out .sv-ok { color: #2e8b47; font-weight: 600; }
+.sv-out .sv-sub { margin-inline-start: 18px; color: var(--muted); font-size: 13.5px; }
+.sv-out .sv-note { color: var(--muted); font-size: 13.5px; }
+.sv-out .sv-total { margin-top: 12px; font-weight: 600; }
+.sv-out .sv-where { display: inline-block; margin: 0 0 8px; font-size: 14px; }
+/* لوحة «تحقّق» (وأثناء «العرض» زرها وسطرها بالقائمة بيختفوا: العرض إله برهانه) */
+:root[data-show="on"] :is(#btn-verify, #mi-verify) { display: none; }
+.sv-out .sv-top { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; color: var(--muted); font-size: 13.5px; }
+.sv-out .sv-top .grow { flex: 1; }
+.sv-out .sv-old { opacity: .55; filter: grayscale(.6); }
+.sv-out .sv-warn { margin: 0 0 10px; padding: 6px 10px; border-inline-start: 3px solid var(--acc); background: var(--panel); font-size: 13.5px; line-height: 1.8; }
+.sv-out .sv-actions { display: flex; gap: 8px; margin-top: 12px; }
+.sv-out .sv-actions button { height: 32px; font-size: 14px; }

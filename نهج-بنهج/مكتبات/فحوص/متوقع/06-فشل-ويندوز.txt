@@ -1,0 +1,18 @@
+نداء user32.SetProcessDpiAwarenessContext -4
+كتلة 80
+نداء kernel32.GetModuleHandleW 0
+نداء user32.LoadCursorW 0 32512
+نص_عريض 1 «NahjWindow»
+نداء user32.RegisterClassExW 100000
+بنية WNDCLASSEXW 80 0 0 0 0 0 0 0 0 16 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 64 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 96 77 47 0 0 0 0 0 0 0 0 0 0 0 0 0
+كتلة 16
+نداء user32.GetDpiForSystem
+نداء user32.AdjustWindowRectExForDpi 100096 13238272 0 0 96
+نداء kernel32.GetModuleHandleW 0
+نص_عريض 0 «x»
+نص_عريض 1 «NahjWindow»
+نداء user32.CreateWindowExW 0 3100000 3000000 13238272 -2147483648 -2147483648 16 39 0 0 4194304 0
+نداء kernel32.GetLastError
+خطأ_نافذة: ويندوز رفض فتح النافذة (رمز 5)
+== رمز الخروج 1
+== خطأ [X006]: لا يوجد مفتاح "توقف" في القاموس.

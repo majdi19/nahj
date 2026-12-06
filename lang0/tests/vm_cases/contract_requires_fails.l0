@@ -1,0 +1,8 @@
+-- A2 parity: يشترط is checked at run time by the tree interpreter, so the VM must not skip it (it falls back).
+اطبع "قبل"
+عرّف ف ن
+    يشترط ن أكبر من 0
+    أرجع ن * 2
+اطبع ف 4
+اطبع ف (-1)
+اطبع "بعد"

@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.l0 text eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.pdf binary
+# فحوص «\r»: تبقى بايتاتها كما هي
+نهج-بنهج/قياس_x64/65-* -text
+نهج-بنهج/قياس_x64/66-* -text
+نهج-بنهج/قياس_x64/وحدة_رجوع.نهج -text
+نهج-بنهج/متوقع_x64/قياس/65-* -text
+نهج-بنهج/متوقع_x64/قياس/66-* -text
+
+# أدوات الفحص والبناء لا تُحسب في لغات المستودع
+*.py linguist-detectable=false
+*.ps1 linguist-detectable=false
+*.sh linguist-detectable=false

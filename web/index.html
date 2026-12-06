@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نحو: الملعب</title>
+<style>
+  :root { --bg:#fafaf7; --fg:#1d1d1b; --card:#fff; --line:#d9d6cc; --acc:#1f6f5c; --err:#a4262c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16181a; --fg:#ececea; --card:#1f2225; --line:#33383c; --acc:#4cc2a0; --err:#ff8a8f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.7 "Segoe UI", Tahoma, system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.4rem; margin:.2em 0 .6em; }
+  label { display:block; font-weight:600; margin:.8em 0 .3em; }
+  textarea { width:100%; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:10px;
+             font:15px/1.7 Consolas, "Cascadia Mono", monospace; direction:rtl; unicode-bidi:plaintext; }
+  #src { min-height:14em; } #stdin { min-height:4em; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:.55em 1.6em; font-size:1rem; cursor:pointer; margin-top:.8em; }
+  button:disabled { opacity:.5; cursor:wait; }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px; min-height:5em; white-space:pre-wrap;
+        font:15px/1.7 Consolas, "Cascadia Mono", monospace; unicode-bidi:plaintext; margin:0; }
+  pre.err { color:var(--err); }
+</style>
+</head>
+<body>
+<main>
+  <h1>نحو: جرّب اللغة بالمتصفح</h1>
+  <label for="src">البرنامج</label>
+  <textarea id="src" spellcheck="false">عرّف مضروب ن
+    إذا ن لا يزيد عن 1
+        أرجع 1
+    أرجع ن * مضروب (ن - 1)
+
+لكل ع من 1 إلى 10
+    اطبع ع و "! =" و مضروب ع
+</textarea>
+  <label for="stdin">المدخلات (سطر لكل «اسأل»)</label>
+  <textarea id="stdin" spellcheck="false"></textarea>
+  <button id="run" disabled>شغّل</button>
+  <label>الناتج</label>
+  <pre id="out"></pre>
+  <pre id="diag" class="err" hidden></pre>
+</main>
+<script type="module">
+import { loadLang0 } from './lang0.js';
+const $ = (id) => document.getElementById(id);
+const out = $('out'), diag = $('diag'), btn = $('run');
+let lang;
+try { lang = await loadLang0('./lang0.wasm'); btn.disabled = false; }
+catch (e) { out.textContent = 'تعذّر تحميل المفسّر: ' + e; }
+async function run() {
+  if (!lang) return;
+  const r = lang.run($('src').value, $('stdin').value);
+  out.textContent = r.stdout;
+  diag.hidden = r.ok; diag.textContent = r.diagnostics;
+}
+btn.onclick = run;
+if (lang && new URLSearchParams(location.search).has('run')) run();
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') run(); });
+</script>
+</body>
+</html>

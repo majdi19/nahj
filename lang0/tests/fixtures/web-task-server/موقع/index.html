@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مهامي</title>
+<style>body{font:18px system-ui,sans-serif;max-width:30em;margin:2em auto;padding:0 1em}input,button{font:inherit;padding:.3em .6em}</style>
+</head>
+<body>
+<h1>مهامي</h1>
+<form id="f"><input id="m" aria-label="مهمة جديدة" placeholder="مهمة جديدة" autocomplete="off"> <button>ضيف</button></form>
+<ul id="list"></ul>
+<script>
+const url = '/api/مهام', list = document.getElementById('list'), box = document.getElementById('m');
+async function show(options) {
+  const r = await fetch(url, options);
+  if (!r.ok) return alert(await r.text());
+  list.replaceChildren(...(await r.json())['المهام'].map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+}
+document.getElementById('f').addEventListener('submit', (e) => { e.preventDefault(); show({ method: 'POST', body: box.value }).then(() => { box.value = ''; }); });
+show();
+</script>
+</body>
+</html>

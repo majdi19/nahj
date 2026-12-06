@@ -1,0 +1,38 @@
+ليكن print = 1
+ليكن def = 2
+ليكن class = 3
+ليكن None = 4
+ليكن True = 5
+ليكن sys = 6
+ليكن math = 7
+ليكن _s = 8
+ليكن _own = 9
+ليكن _L = 10
+ليكن _M = 11
+ليكن _say = 12
+ليكن _run = 13
+ليكن _main = 14
+ليكن g1 = 15
+ليكن v1_1 = 16
+ليكن f1 = 17
+ليكن _i = 18
+ليكن len = 19
+ليكن global = 20
+ليكن __name__ = 21
+ليكن _d = 22
+اطبع print + def + class + None + True + sys + math + _s + _own + _L + _M + _say + _run + _main
+اطبع g1 + v1_1 + f1 + _i + len + global + __name__ + _d
+عرّف _enter _ret مع _die = 1
+    أرجع _ret + _die
+عرّف exec lambda
+    أرجع _enter lambda مع lambda
+عرّف str int
+    ليكن list = قائمة int
+    أضف int إلى list
+    أرجع list
+اطبع _enter 1 و exec 5 و str 3
+كرر 2 مرات
+    كرر 2 مرات
+        أضف_ _i
+عرّف أضف_ _i
+    اطبع _i

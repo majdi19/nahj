@@ -1,0 +1,9 @@
+# وحدة كسور: الأعداد الكسرية بالبسط والمقام
+وحدة كسور = fractions
+نوع كسر = Fraction
+دالة تقريب = Fraction.limit_denominator
+دالة عشري = Fraction.from_decimal
+دالة عائم = Fraction.from_float
+دالة رقم = Fraction.from_number
+دالة نسبة = Fraction.as_integer_ratio
+دالة صحيح = Fraction.is_integer

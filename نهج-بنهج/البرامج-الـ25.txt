@@ -1,0 +1,28 @@
+# مثبّتة قبل أي كود (1 ديسمبر 2026، master 70eca0c). ما بتتبدّل.
+# قاعدة الاختيار: أطول 25 برنامج من lang0/tests بينجحوا على lang0 وبيطبعوا إشي، وما فيهم ميزة برّا الجزء المعلن
+# (فحص كلمات آلي)، بعد شيل نسخة مكرّرة (vm_cases/loop_bounds_order.l0 نفس اللي بـcases).
+lang0/tests/accept30/08-functions.nahj
+lang0/tests/accept30/20-tictactoe.nahj
+lang0/tests/accept30/03-loops.nahj
+lang0/tests/accept30/18-sort-search.nahj
+lang0/tests/accept30/02-big-ints.nahj
+lang0/tests/accept30/07-text-processing.nahj
+lang0/tests/accept30/19-automaton.nahj
+lang0/tests/accept30/04-lists-basic.nahj
+lang0/tests/accept30/09-recursion.nahj
+lang0/tests/topy_cases/prog_primes.l0
+lang0/tests/topy_cases/prog_sorting.l0
+lang0/tests/topy_cases/floats.l0
+lang0/tests/topy_cases/prog_gcd_fib.l0
+lang0/tests/topy_cases/prog_matrix.l0
+lang0/tests/topy_cases/indices.l0
+lang0/tests/topy_cases/loops_misc.l0
+lang0/tests/vm_cases/loops_mix.l0
+lang0/tests/topy_cases/prog_wordcount.l0
+lang0/tests/topy_cases/shadow.l0
+lang0/tests/cases/loop_bounds_order.l0
+lang0/tests/topy_cases/deep_recursion.l0
+lang0/tests/topy_cases/braces.l0
+lang0/tests/topy_cases/loop_mutate.l0
+lang0/tests/topy_cases/strict_floats.l0
+lang0/tests/vm_cases/floats_and_math.l0

@@ -1,0 +1,25 @@
+كتلة 16
+نداء kernel32.GetLocalTime 100000
+[10، 10، 30، 0]
+نداء kernel32.GetLocalTime 100000
+10:10:30
+نداء kernel32.GetTickCount64
+نداء kernel32.Sleep 1500
+نوم 1500
+نداء kernel32.GetTickCount64
+1500
+نداء kernel32.GetLocalTime 100000
+10:10:31
+نداء kernel32.Sleep 0
+نوم 0
+نداء kernel32.Sleep 0
+نوم 0
+نداء kernel32.Sleep 3
+نوم 3
+نداء kernel32.GetTickCount64
+1503
+نداء kernel32.Sleep 90000
+نوم 90000
+نداء kernel32.GetLocalTime 100000
+[10، 12، 1، 503]
+== رمز الخروج 0

@@ -1,0 +1,40 @@
+# وحدة النظام (os) - التعامل مع نظام التشغيل والملفات
+وحدة نظام = os
+وحدة تشغيل = os
+
+# المجلدات والملفات
+دالة مجلد = getcwd
+دالة انتقل = chdir
+دالة محتويات = listdir
+دالة أنشئ = makedirs
+دالة امسح = remove
+دالة غيّر = rename
+دالة تجوّل = walk
+دالة معلومات = stat
+
+# البيئة والعمليات
+دالة نفّذ = system
+دالة متغير = getenv
+دالة معرف = getpid
+دالة معالج = cpu_count
+دالة مستخدم = getlogin
+
+# ثوابت
+ثابت فاصل = sep
+ثابت سطر = linesep
+ثابت صنف = name
+ثابت حالي = curdir
+ثابت والد = pardir
+ثابت فراغ = devnull
+ثابت بيئة = environ
+
+# مسارات (os.path)
+دالة اتحد = path.join
+دالة وجد = path.exists
+دالة ملف = path.isfile
+دالة دليل = path.isdir
+دالة اسم = path.basename
+دالة أب = path.dirname
+دالة قسّم = path.splitext
+دالة كامل = path.abspath
+دالة حجم = path.getsize

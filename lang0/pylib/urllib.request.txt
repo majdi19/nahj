@@ -1,0 +1,9 @@
+# وحدة شبكة: فتح الروابط وتحميل الصفحات
+وحدة شبكة = urllib.request
+دالة افتح = urlopen
+نوع طلب = Request
+دالة حمل = urlretrieve
+دالة ثبت = install_opener
+دالة بناء = build_opener
+نوع وسيط = ProxyHandler
+دالة ترويسة = Request.add_header

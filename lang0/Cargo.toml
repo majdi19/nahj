@@ -1,0 +1,102 @@
+[package]
+name = "lang0"
+version = "0.1.0"
+edition = "2021"
+description = "Working codename for an Arabic-first general-purpose programming language"
+license = "MIT OR Apache-2.0"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "lang0"
+path = "src/main.rs"
+
+[dependencies]
+unicode-segmentation = "1"
+indexmap = "2"
+num-bigint = { version = "0.4", default-features = false }
+num-integer = { version = "0.1", default-features = false }
+pyo3 = { version = "0.30.1", optional = true, default-features = false, features = ["auto-initialize"] }
+lsp-server = { version = "0.7", optional = true }
+lsp-types = { version = "0.97", optional = true }
+serde_json = { version = "1", optional = true }
+serde = { version = "1", optional = true }
+
+[dev-dependencies]
+# the oracle of tests/nfkc_oracle.rs (the shipped NFKC is src/nfkc.rs with compact tables)
+unicode-normalization = "0.1"
+
+[features]
+# Default build = the small CORE: lexer, parser, interpreter, VM, native libs, diagnostics, run + check.
+# The tools below are optional (budgets in scripts/budgets.json measure the core).
+default = []
+# The Python transpiler (`lang0 حوّل ... --إلى بايثون`, wasm `to_python`).
+codegen-python = []
+# The word mover (`lang0-words`, used by scripts/كلمات.py): moves programs to a changed word table.
+words = []
+# The removal test of the piece «سلاسل» (src/seq.rs): plain Vec / IndexMap / no text index.
+plain-seq = []
+# The Arduino/ESP32 C++ generator (`lang0 أردوينو`).
+codegen-arduino = []
+# The contract prover (`lang0 تحقق`, drives an external Z3).
+verify = []
+# The contracts as tests (`lang0 اختبر`).
+contract-tests = []
+# The canonical formatter (`lang0 نسّق`, wasm `format`).
+fmt = []
+# Everything optional, for the editor / desktop distribution (cargo build --release --features tools).
+tools = ["codegen-python", "codegen-arduino", "verify", "fmt", "packs", "contract-tests"]
+# Packs (`استخدم NAME` from a `حزم/` folder) and the clash check between imports. Native only for now: the web core stays
+# without it (size); a lazily loaded web module can turn it on later.
+packs = []
+# `استخدم لوحة` collects drawing commands for a surface that reads them (the publish wasm: the editor's game and the
+# published page). Everywhere else `لوحة` is the pack `حزم/لوحة`, which prints them.
+lawha = []
+# wasm only: the lazily loaded tools module (`lang0-tools.wasm`): to_python + format and nothing else exported.
+wasm-tools = ["codegen-python", "fmt"]
+# Embeds CPython via PyO3 (needs Python 3.14 installed). Off by default: the plain and wasm builds stay Python-free.
+python = ["dep:pyo3"]
+
+# Language server for editors (cargo build --features lsp --bin lang0-lsp).
+# Optional so the wasm build and the default build stay dependency-light.
+lsp = ["dep:lsp-server", "dep:lsp-types", "dep:serde_json", "dep:serde"]
+
+# The optional Python component: the same command line as lang0, built with the bridge (cargo build --release --features python,tools --bin lang0-python).
+# The shipped lang0 (features tools, no python) hands a program that uses the bridge to it when it sits beside lang0.exe.
+[[bin]]
+name = "lang0-python"
+path = "src/main.rs"
+required-features = ["python"]
+
+[[bin]]
+name = "lang0-words"
+path = "src/bin/lang0-words.rs"
+required-features = ["words"]
+
+[[bin]]
+name = "lang0-lsp"
+path = "src/bin/lang0-lsp.rs"
+required-features = ["lsp"]
+
+# Release builds: fat LTO + one codegen unit. Smaller native binary and ~7% smaller WASM, same speed;
+# needed to keep the WASM gzip budget (scripts/budgets.json) after the native libraries (stdlib/nlib).
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# strip: drops the symbol/name tables (57 KB of the wasm, ~100 KB of the exe).
+strip = true
+# abort: no unwind tables (smaller). An internal panic still becomes the diagnostic X000: src/interp/big_stack.rs.
+# The Python component is the exception (the bridge needs catch_unwind): build it with --config profile.release.panic="unwind".
+panic = "abort"
+
+# The big-integer crates are the one dependency that costs real size in the WASM (budgets.json): size-optimised ("s", chosen by measurement, see decision 01), they are
+# fast enough (a 1,000,000-bit product or print is far under the limits of decision 01).
+[profile.release.package.num-bigint]
+opt-level = "s"
+[profile.release.package.num-integer]
+opt-level = "s"
+
+[profile.dev]
+debug = 1
+

@@ -1,0 +1,282 @@
+# جدول كلمات اللغة: المكان الوحيد اللي بتنكتب فيه الكلمة. بعد أي تعديل: python scripts/كلمات.py افحص
+# المعرّف | الكلمة | مقبولة كمان | قديمة | مطابقة | بأول السطر
+#   المعرّف: ثابت، ما بيتغيّر ولا بينعاد استعماله.   الكلمة: كما بتنعرض (مع الشدّة).
+#   مقبولة كمان، قديمة: بتشتغل، والمنسّق بيبدّلها بالكلمة.   مطابقة: بتشتغل، والمنسّق بيتركها.
+#   بأول السطر: بتنحسب الكلمة بس أول السطر؛ «س=ص» يعني المنسّق بيكتبها ص.
+#   مسرودة (خانة 7، لـkw وfn.ask): كلمات الصياغة المسرودة، مقبولة ومنسّق عادي بيتركها. «~» آخرها = لينة (بتنقرا كلمة بس لما ما في لبس)، و«+» بين كلمتين = عبارة (متى+كان).
+
+# الكلمات المحجوزة
+kw.let           | ليكن    |                   | | لتكن | وليكن فليكن ولتكن=لتكن فلتكن=لتكن | اجعل
+kw.const         | ثابت    |
+kw.define        | عرّف    |
+kw.modify        | عدّل    |
+kw.return        | أرجع    | ارجع
+kw.if           | إذا     | اذا               | | | | متى+كان
+kw.else          | وإلا    | والا
+kw.while         | طالما   |
+kw.repeat        | كرر     |
+kw.times         | مرات    |                   | | مرة
+kw.for           | لكل     |
+kw.in            | في      |
+kw.from          | من      |
+kw.to            | إلى     | الى
+kw.down          | نزولًا  |
+kw.with          | مع      |
+kw.on            | على     |
+kw.at            | عند     |
+kw.about         | عن      |
+kw.break         | توقف    |
+kw.continue      | تابع    |
+kw.type          | نوع     |
+kw.has           | له      |                   | | لها
+kw.either        | إما     | اما
+kw.or            | أو      | او
+kw.and           | و       |
+kw.not           | ليس     |
+kw.match         | حسب     |
+kw.case          | حالة    | حاله
+kw.use           | استخدم  | استعمل
+kw.true          | صح      |
+kw.false         | خطأ     | غلط خطا
+kw.say          | اطبع    |                   | قل | | | اكتب~
+kw.try           | حاول    |
+kw.success       | نجاح    |
+kw.fail          | فشل     |
+kw.list          | قائمة   |
+kw.dict          | قاموس   |
+kw.gives         | يعطي    |
+kw.within        | ضمن     |
+kw.who           | التي    | اللتي             | | الذي الذين اللواتي
+kw.no            | لا      |
+kw.equals        | يساوي   |                   | | تساوي
+kw.less          | يقل     |                   | | تقل
+kw.more          | يزيد    |                   | | تزيد
+kw.then_return   | فأرجع   | فارجع
+kw.then_break    | فتوقف   |
+kw.then_continue | فتابع   |
+kw.then_say      | فاطبع   |                   | فقل
+kw.await         | انتظر   |
+kw.unsafe        | غير_آمن | غير_امن
+
+# كلمات المقارنة (قبل «من»)، وكلمات بتنفهم بمكانها بس
+cmp.greater      | أكبر    | اكبر أكثر اكثر
+cmp.smaller      | أصغر    | اصغر أقل اقل
+ctx.is           | هو      |
+ctx.like         | مثل     |
+ctx.empty        | فارغة   |                   | | فارغ
+ctx.nothing      | شيء     |
+ctx.failure      | الفشل   |
+ctx.loop         | الحلقة  |
+ctx.requires     | يشترط   |
+ctx.ensures      | يضمن    |
+ctx.decreases    | ينقص    |
+ctx.law          | قانون   |
+ctx.example      | مثال    |
+ctx.result       | النتيجة |
+ctx.done         | المنجز  |
+ctx.every        | كل      |
+ctx.moment       | لحظة    |
+ctx.then         | ثم      |
+# القطع الاختيارية (نحو كمعنى): بتنقرا بس والمفتاح مشغّل
+ctx.after_op     | بعد     |
+ctx.live         | حي      |
+# خطوة المتغير: شغّالة دايمًا بلا مفتاح. جملة «الكلمة اسم قيمة» (أو «… بـ قيمة»)، والقيمة قطعة وحدة أو عدد سالب لآخر السطر،
+# و«زد س» و«انقص س» لحالهم بواحد. برنامج بيسمّي إشي بالكلمة بتصير عنده اسم عادي. (x64 بيعرف «زد» و«انقص» بس.)
+ctx.add_to       | زد      |
+ctx.sub_from     | انقص    | أنقص
+ctx.mul_by       | اضرب    |
+ctx.div_by       | اقسم    |
+# وحدة العدّاد بالأردوينو
+ctx.milli        | مللي    |
+# الحساب بالكلمات (بين قيمتين)، جنب الرموز: ** و+ و- و* و/
+ctx.pow          | أس      |                   | | اس
+ctx.plus         | زائد    |
+ctx.minus        | ناقص    |
+ctx.mul          | ضرب     |
+ctx.div          | تقسيم   |
+ctx.micro        | مايكرو  |
+
+# كلمات مش من اللغة، إلها رسالة لطيفة
+hint.prefixed_if | وإذا    | فإذا واذا فاذا
+hint.bare_else   | إلا     | الا
+hint.function    | دالة    | داله
+hint.variable    | متغير   |
+hint.matches     | طابق    |
+hint.enum        | تعداد   |
+hint.test        | اختبر   |
+hint.public      | عام     |
+
+# أنواع القيم، وحالات «نتيجة» و«خيار»
+type.any         | أي      |
+type.int         | صحيح    |
+type.float       | عشري    |
+type.text        | نص      |
+type.bool        | منطقي   |
+type.unit        | فراغ    |
+type.func        | دالة    |
+type.list        | قائمة   |
+type.dict        | قاموس   |
+type.result      | نتيجة   |
+type.option      | خيار    |
+type.error       | خطأ     |
+variant.some     | بعض     |
+variant.none     | لا_شيء  |
+
+# الأسماء المبنية العامة (الترتيب هو ترتيب GLOBAL_FNS)
+fn.say           | اطبع    |                   | قل
+fn.print         | اطبع    |
+fn.ask          | اسأل    |                   | | | | جواب
+fn.ask_number    | اسأل_عدد |
+fn.len           | طول     |
+fn.count         | عدد     |
+fn.int           | صحيح    |
+fn.float         | عشري    |
+fn.text          | نص      |
+fn.sum           | مجموع   |
+fn.avg           | متوسط   |
+fn.max           | أكبر    |
+fn.min           | أصغر    |
+fn.abs           | مطلق    |
+fn.round         | تقريب   |
+fn.first         | أول     |
+fn.last          | آخر     |
+fn.item          | عنصر    |
+fn.sorted        | مرتبة   |
+fn.reversed      | معكوسة  |
+fn.contains      | يحتوي   |
+fn.map           | طبّق    |
+fn.join          | اجمع    |
+fn.append        | أضف     |
+fn.remove        | احذف    |
+fn.sort          | رتّب    |
+fn.reverse       | اعكس    |
+fn.put           | ضع      |
+fn.value         | قيمة    |
+fn.keys          | مفاتيح  |
+fn.values        | قيم     |
+fn.split         | قسّم    |
+fn.lines         | أسطر    |
+fn.trim          | نظّف    |
+fn.replace       | استبدل  |
+fn.chars         | حروف    |
+fn.starts        | يبدأ    |
+fn.ends          | ينتهي   |
+fn.succeeded     | نجح     |
+fn.type_of       | نوع_القيمة |
+fn.ord           | رقم_الحرف |
+fn.chr           | حرف_الرقم |
+fn.sqrt          | جذر     |
+
+# الوحدات الأصلية وأسماؤها (أسماء بايثون العربية بـpylib، مش هون)
+mod.files        | ملفات   |
+mod.math         | رياضيات |
+mod.bits         | بتات    |
+mod.memory       | ذاكرة   |
+mod.danger       | خطر     |
+mod.net          | إنترنت  | انترنت
+mod.server       | خادم    |
+mod.term         | طرفية   |
+lib.server.serve | اخدم    |
+lib.term.clear   | امسح_الشاشة |
+lib.term.move    | انقل_المؤشر |
+lib.term.hide    | أخف_المؤشر |
+lib.term.show    | أظهر_المؤشر |
+lib.term.color   | لوّن    |
+lib.term.write   | اعرض    |
+lib.term.key     | اقرأ_مفتاح |
+lib.term.sleep   | انتظر_ملي |
+lib.term.size    | حجم_الطرفية |
+lib.term.bidi    | ترتيب_العربية |
+mod.hash         | تجزئة   |
+lib.hash.sha256  | شا256   |
+lib.hash.md5     | إم_دي5  |
+lib.hash.b64enc  | ترميز64 |
+lib.hash.b64dec  | فك_ترميز64 |
+mod.db           | قاعدة_بيانات |
+lib.db.open      | افتح_قاعدة |
+lib.db.put       | خزّن    |
+lib.db.get       | هات     |
+lib.db.delete    | احذف_مفتاح |
+lib.db.keys      | مفاتيح_القاعدة |
+lib.db.insert    | أضف_سجل |
+lib.db.query     | ابحث_سجلات |
+lib.db.remove_rows | احذف_سجلات |
+lib.files.read       | اقرأ    |
+lib.files.read_lines | اقرأ_الأسطر |
+lib.files.write      | اكتب    |
+lib.files.append     | ألحق    |
+lib.files.exists     | موجود   |
+lib.files.read_bytes  | اقرأ_بايتات |
+lib.files.write_bytes | اكتب_بايتات |
+lib.net.fetch        | اجلب    |
+lib.math.sin         | جا      |
+lib.math.cos         | جتا     |
+lib.math.tan         | ظا      |
+lib.math.ln          | لو      |
+lib.math.log10       | لو10    |
+lib.math.floor       | أرضية   |
+lib.math.ceil        | سقف     |
+lib.math.random      | عشوائي  |
+lib.math.factorial   | مضروب   |
+lib.math.pi          | باي     |
+lib.math.e           | ه       |
+lib.bits.wrap        | لف      |
+lib.bits.narrow      | ضيّق    |
+lib.bits.and         | بت_و    |
+lib.bits.or          | بت_أو   |
+lib.bits.xor         | بت_فرق  |
+lib.bits.not         | بت_عكس  |
+lib.bits.left        | أزح_يسار |
+lib.bits.right       | أزح_يمين |
+lib.bits.bit         | بت      |
+lib.bits.length      | عدد_البتات |
+lib.mem.alloc        | احجز    |
+lib.mem.free         | حرّر    |
+lib.danger.read      | اقرأ_عنوان |
+lib.danger.write     | اكتب_عنوان |
+lib.arduino.set      | اضبط    |
+lib.arduino.on       | شغّل    |
+lib.arduino.off      | أطفئ    |
+lib.arduino.wait     | انتظر   |
+lib.arduino.read     | اقرأ    |
+lib.arduino.analog   | قياس    |
+lib.arduino.output   | مخرج    |
+lib.arduino.input    | مدخل    |
+lib.arduino.pullup   | مدخل_مرفوع |
+lib.arduino.counter  | عدّاد   |
+lib.python.import    | بايثون  |
+lib.python.call      | نادِ    |
+lib.python.attr      | خاصية   |
+
+# الأعداد بالكلمات (محجوزة: تعريف اسم منها P046). «مطابقة»: المنسّق بيتركها. المركّبة بواو ملتزقة، و«عشر» بعد الآحاد من 11 لـ19
+num.n0           | صفر     |
+num.n1           | واحد    |                   | | واحدة
+num.n2           | اثنان   |                   | | اثنين اثنتان اثنتين
+num.n3           | ثلاثة   |                   | | ثلاث
+num.n4           | أربعة   |                   | | أربع اربعة اربع
+num.n5           | خمسة    |                   | | خمس
+num.n6           | ستة     |                   | | ست
+num.n7           | سبعة    |                   | | سبع
+num.n8           | ثمانية  |                   | | ثماني ثمان
+num.n9           | تسعة    |                   | | تسع
+num.n10          | عشرة    |                   | | عشر
+num.teen1        | أحد     |                   | | إحدى احد احدى
+num.teen2        | اثنا    |                   | | اثني اثنتا اثنتي
+num.n20          | عشرون   |                   | | عشرين
+num.n30          | ثلاثون  |                   | | ثلاثين
+num.n40          | أربعون  |                   | | أربعين اربعون اربعين
+num.n50          | خمسون   |                   | | خمسين
+num.n60          | ستون    |                   | | ستين
+num.n70          | سبعون   |                   | | سبعين
+num.n80          | ثمانون  |                   | | ثمانين
+num.n90          | تسعون   |                   | | تسعين
+num.n100         | مئة     |                   | | مائة
+num.n200         | مئتان   |                   | | مئتين مائتان مائتين
+num.n300         | ثلاثمئة |                   | | ثلاثمائة
+num.n400         | أربعمئة |                   | | أربعمائة اربعمئة اربعمائة
+num.n500         | خمسمئة  |                   | | خمسمائة
+num.n600         | ستمئة   |                   | | ستمائة
+num.n700         | سبعمئة  |                   | | سبعمائة
+num.n800         | ثمانمئة |                   | | ثمانمائة ثمانيمئة ثمانيمائة
+num.n900         | تسعمئة  |                   | | تسعمائة
+num.n1000        | ألف     |                   | | الف

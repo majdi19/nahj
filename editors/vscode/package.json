@@ -1,0 +1,76 @@
+{
+  "name": "lang0",
+  "displayName": "نهج",
+  "description": "نهج: لغة برمجة عربية: تلوين، أخطاء بالعربية، تلميحات وإكمال.",
+  "version": "0.1.0",
+  "publisher": "lang0-dev",
+  "license": "MIT OR Apache-2.0",
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:lang0"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "lang0",
+        "aliases": [
+          "نهج",
+          "lang0"
+        ],
+        "extensions": [
+          ".nahj",
+          ".نهج",
+          ".noon",
+          ".نون",
+          ".l0"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "lang0",
+        "scopeName": "source.lang0",
+        "path": "./syntaxes/lang0.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "نهج",
+      "properties": {
+        "lang0.serverPath": {
+          "type": "string",
+          "default": "",
+          "description": "مسار برنامج الخادم lang0-lsp. إذا تُرك فارغًا يُستعمل المرفق مع الامتداد، وإلا يُبحث عنه في مجلد المشروع (lang0/target/release)."
+        }
+      }
+    },
+    "themes": [
+      {
+        "label": "نهج — أوضح (داكن)",
+        "uiTheme": "vs-dark",
+        "path": "./themes/nahj-clear-dark.json"
+      },
+      {
+        "label": "نهج — أوضح (فاتح)",
+        "uiTheme": "vs",
+        "path": "./themes/nahj-clear-light.json"
+      }
+    ]
+  },
+  "scripts": {
+    "gen-grammar": "node scripts/gen-grammar.js",
+    "package": "vsce package --skip-license --allow-missing-repository"
+  },
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "3.2.1"
+  }
+}

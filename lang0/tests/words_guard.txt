@@ -1,0 +1,41 @@
+# file | words | reason (words_guard.rs)
+lang0/src/bin/lang0-lsp.rs | متغيّر ثابت دالة نوع | kinds of names shown to people, plain prose
+lang0/src/codegen/arduino.rs | استخدم | the verb "use" of a sentence
+lang0/src/codegen/arduino.rs | قائمة | the noun "a list" of a sentence
+lang0/src/codegen/python/expr.rs | قيمة | the noun "a value" of a sentence
+lang0/src/parser.rs | قيمة أو | nouns and "or" of sentences
+lang0/src/parser.rs | عنصر | the name of the loop variable in an example
+lang0/src/config.rs | عدد | the name of the variable in an example
+lang0/src/diag.rs | خطأ | the title of an error message
+lang0/src/interp/errors.rs | أو | "or" between suggested names
+lang0/src/interp/pyname.rs | أو | "or" between suggested names
+lang0/src/main.rs | بايثون شغل ذاكرة اختبر | commands and options of the command line
+lang0/src/pylib.rs | دالة ثابت نوع | the format of the pylib data files
+lang0/src/stdlib/arduino.rs | أو | "or" of a sentence
+lang0/src/stdlib/arduino.rs | مخرج مدخل | what the simulator prints: a program's output never changes with a word
+lang0/src/stdlib/lawha.rs | قيمة | the noun "a value" of a usage line
+lang0/src/stdlib/mod.rs | قيمة | the noun "a value" of a usage line
+lang0/src/stdlib/nlib/stats.rs | متوسط تقسيم | a name of pylib/statistics.txt
+lang0/src/value.rs | نوع تعداد | what a type or an enum is called in messages
+lang0/src/value.rs | قيمة | the field of a success value
+editor/src/console.js | خطأ | the title of an error message
+editor/src/console.js | شغّل | the Run button
+editor/src/game.js | نص | the drawing command @نص that a program prints: it never changes with a word
+editor/src/guide.js | ه | Arabic folding of search text
+editor/src/guide.js | مدخل | "entry" of the guide
+editor/src/hover.js | نص عدد منطقي قائمة قاموس متغيّر دالة نوع ثابت خطأ | kinds shown on the hover card, plain prose
+editor/src/lang-mode.js | نتيجة | "result" of the search panel
+editor/src/lesson-check.js | و ثم | "and" / "then" of a sentence
+editor/src/main.js | بايثون | the title of a panel
+editor/src/palette.js | ه و | Arabic folding of search text
+editor/scripts/gen-guide.mjs | دالة ثابت نوع | kinds of guide entries (lang0/docs/README.md)
+editor/scripts/gen-lang.mjs | بايثون | the title of an example
+editor/src/guide.js | مثال | the heading of a guide entry
+editor/src/lessons.js | مثال | the heading of a lesson example
+editor/scripts/gen-lessons.mjs | مثال | the name of a lesson section
+lang0/src/bin/lang0-lsp.rs | لون | an example type name inside a hover text, not the terminal's function
+editor/src/game.js | لون اعرض | «color» in the usage of the drawing commands, and a user function name in a message
+lang0/src/stdlib/db.rs | قيم | a key of the store file: the format on disk never changes with a word
+lang0/src/stdlib/lawha.rs | لون | the name of a «لوحة» library function, not a keyword
+editor/src/colour-names.js | لون | the name of a «لوحة» library function, not a keyword
+editor/src/colour-picker.js | لون | the same library name, in a message of the colour picker
