@@ -10,7 +10,7 @@
   <img src=".github/midad.png" alt="محرّر مِداد وفيه برنامج فاتورة بنهج وناتجه" width="820">
 </p>
 
-يمكنك تجربة اللغة مباشرة [من المتصفح](https://majdi19.github.io/nahj/) دون تنزيل شيء. وإن أردت النسخة المكتبية فهي في [صفحة الإصدار 0.1.0](../../releases/tag/v0.1.0) لويندوز. للبداية دليلان: [دليل البداية](دليل/دليل-البداية.pdf) و[دليل المكتبات](دليل/دليل-مكتبات-نهج.pdf).
+يمكنك تجربة اللغة مباشرة [من المتصفح](https://majdi19.github.io/nahj/) دون تنزيل شيء. وإن أردت النسخة المكتبية فهي في [صفحة أحدث إصدار](../../releases/latest) لويندوز. للبداية دليلان: [دليل البداية](دليل/دليل-البداية.pdf) و[دليل المكتبات](دليل/دليل-مكتبات-نهج.pdf).
 
 ## شكل البرنامج
 
@@ -58,7 +58,7 @@
 
 ## التنزيل على ويندوز
 
-من [صفحة الإصدار](../../releases/tag/v0.1.0) نزّل المثبّت `nahj-0.1.0-setup.exe`، أو النسخة المحمولة `nahj-0.1.0.zip` وافتح منها `مِداد.exe`. بعد التثبيت يفتح أي ملف `.nahj` في مِداد بنقرة مزدوجة.
+من [صفحة أحدث إصدار](../../releases/latest) نزّل المثبّت `nahj-0.1.1-setup.exe`، أو النسخة المحمولة `nahj-0.1.1.zip` وافتح منها `مِداد.exe`. بعد التثبيت يفتح أي ملف `.nahj` في مِداد بنقرة مزدوجة.
 
 المثبّت غير موقّع رقميًا بعد، فقد يعرض ويندوز تنبيه «ويندوز حمى جهازك». اضغط «مزيد من المعلومات» ثم «تشغيل على أي حال». وبصمات SHA-256 للملفات مذكورة في صفحة الإصدار.
 
@@ -78,10 +78,10 @@
 
 ## English
 
-**Nahj** is a programming language with Arabic keywords, together with an Arabic editor called **Midad**. Programs read the way you would say the idea aloud, and error messages are in Arabic. 0.1.0 is the first public preview.
+**Nahj** is a programming language with Arabic keywords, together with an Arabic editor called **Midad**. Programs read the way you would say the idea aloud, and error messages are in Arabic. 0.1.1 is the current public preview.
 
 - [Try it in your browser](https://majdi19.github.io/nahj/), no install needed.
-- [Download 0.1.0 for Windows x64](../../releases/tag/v0.1.0): an installer or a portable ZIP (open `مِداد.exe`). The installer is unsigned, so Windows SmartScreen may show a warning.
+- [Download the latest release for Windows x64](../../releases/latest): an installer or a portable ZIP (open `مِداد.exe`). The installer is unsigned, so Windows SmartScreen may show a warning.
 - The interpreter is written in Rust. The x64 compiler is written in Nahj and produces Windows executables for the programs it supports.
 - [Getting started](دليل/دليل-البداية.pdf) and the [library guide](دليل/دليل-مكتبات-نهج.pdf), both in Arabic, and [examples](أمثلة/بداية/).
 - [Report an issue](../../issues) or [build from source](إطلاق/README.md). Licensed MIT OR Apache-2.0, at your option. See the [name and logo policy](سياسة-الاسم-والشعار.md).
