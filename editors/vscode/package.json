@@ -2,7 +2,7 @@
   "name": "lang0",
   "displayName": "نهج",
   "description": "نهج: لغة برمجة عربية: تلوين، أخطاء بالعربية، تلميحات وإكمال.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "lang0-dev",
   "license": "MIT OR Apache-2.0",
   "engines": {

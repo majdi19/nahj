@@ -186,24 +186,20 @@ impl<'a> Interp<'a> {
             (UnaryOp::Neg, Value::Int(_) | Value::Big(_)) => crate::num::neg(&v).map_err(|e| self.num_err(e, span)),
             (UnaryOp::Neg, Value::Float(f)) => Ok(Value::Float(-f)),
             (UnaryOp::Neg, other) => Err(self.x002_unary(span, other).into()),
-            (UnaryOp::Not, Value::Bool(b)) => Ok(Value::Bool(!b)),
-            (UnaryOp::Not, other) => Err(self.x018(inner.span, other).into()),
+            (UnaryOp::Not, other) => match other.truth() {
+                Some(b) => Ok(Value::Bool(!b)),
+                None => Err(self.x018(inner.span, other).into()),
+            },
         }
     }
 
     fn eval_binary(&mut self, op: BinOp, l: &Expr, r: &Expr, span: Span) -> R<Value> {
         if matches!(op, BinOp::And | BinOp::Or) {
-            let lv = match self.eval(l)? {
-                Value::Bool(b) => b,
-                other => return Err(self.x018(l.span, &other).into()),
-            };
+            let lv = self.eval_cond(l)?;
             if (op == BinOp::And && !lv) || (op == BinOp::Or && lv) {
                 return Ok(Value::Bool(lv));
             }
-            return match self.eval(r)? {
-                Value::Bool(b) => Ok(Value::Bool(b)),
-                other => Err(self.x018(r.span, &other).into()),
-            };
+            return Ok(Value::Bool(self.eval_cond(r)?));
         }
         let a = self.eval(l)?;
         let b = self.eval(r)?;

@@ -37,11 +37,12 @@
 //! | `PLACE = e` | `Assign{target, op: Set, value}`; target = `Name` or `Call(Name field, [place])` chain (`علامة الطالب`) |
 //! | `a إذا c وإلا b` (in a value position, right-associative) | `Cond{cond: c, then: a, other: b}` |
 //! | `v ثم f مع x ثم g` (lowest precedence, left-associative; also `ثم قل` and `ثم التي ...`) | `Call(g, [Call(f, [v, Arg{مع, x}])])` (the step's span is the call's span) |
-//! | `PLACE += e` (`-=` `*=` `/=`) | the same `Assign` with `value = Binary{Add, PLACE, e}` (`e` is one operand: `س -= 1 + 2` is `س = س - (1 + 2)`) |
+//! | `PLACE += e` (`-=` `*=` `/=` `%=`) | the same `Assign` with `value = Binary{Add, PLACE, e}` (`e` is one operand: `س -= 1 + 2` is `س = س - (1 + 2)`) |
+//! | `f a، b` (not in an item list) / `f(a، b)` | the same `Call` as `f a مع b`; in `قل` items, lists and fields a comma still separates items |
 //! | `ليكن س = e` | `Bind{mutable: true}`; `ثابت س = e` gives `mutable: false`; `ty` always None |
 //! | `ليكن أ = x و ب = y` | two `Bind`s; the second one's span starts at its name (`multi.rs`: P044 when it is already visible) |
 //! | `ليكن أ و ب = e` / `أ و ب = e` | `Bind`/`Assign أ = e` then `ب = أ` (`e` runs once) |
-//! | `عرّف f x مع y = d` + block | `FnDef{mutating: false, params: [Param{prep: None, x}, Param{prep: Some("مع"), y, default: d}]}`; the first param is optional |
+//! | `عرّف f x مع y = d` + block (also `عرّف f(x، y = d)`) | `FnDef{mutating: false, params: [Param{prep: None, x}, Param{prep: Some("مع"), y, default: d}]}`; the first param is optional |
 //! | `عدّل f x ...` | same with `mutating: true` (also for methods; a method's receiver is implicit) |
 //! | `نوع T له a و b` + method block | `Type(TypeDef{fields, methods})`, fields untyped (`Field.ty = None`) |
 //! | `نوع T إما A أو B له x و y` | `Enum(EnumDef{variants})`, variant payloads are named `Field`s |
@@ -74,7 +75,7 @@
 //! | P017 | (retired) |
 //! | P018 | nesting too deep / expression chain too long |
 //! | P019 | (retired) |
-//! | P020 | (retired) `+=` / `-=` / `*=` / `/=` now exist: `س += 1` is `س = س + 1` |
+//! | P020 | (retired) `+=` / `-=` / `*=` / `/=` / `%=` now exist: `س += 1` is `س = س + 1` |
 //! | P021 | old-style symbol (`,` outside item lists, glued `.` field access, `[ ]` `{ }` `؟`) where "نحو" uses words (`و`, `قائمة`, `قاموس`, `حاول`) |
 //! | P022 | `و` glued to the next word (`والاسم`) |
 //! | P023 | a name starting with `ال` used as if it were a function |
@@ -261,7 +262,7 @@ fn english_hints(mut ds: Vec<Diagnostic>, src: &str) -> Vec<Diagnostic> {
         if seen.contains(&line) {
             continue;
         }
-        if let Some(hint) = config::english_line_hint(src, at) {
+        if let Some(hint) = config::english_line_hint(src, at).or_else(|| config::english_mid_hint(src, at)) {
             seen.push(line);
             // the hint IS the explanation: the old one talks about Nahj's own forms, and its correction would be the English line again
             d.help = Some(hint);
@@ -387,6 +388,8 @@ struct Ctx {
     item: bool,
     /// Prepositional arguments are not collected here (they belong to an outer head).
     no_preps: bool,
+    /// Directly inside the parentheses of a call: every comma separates that call's arguments (`ف(ج 1، 2)`).
+    listed: bool,
 }
 
 struct Parser<'s> {
@@ -465,6 +468,7 @@ fn tok_symbol(t: &Tok) -> Option<&'static str> {
         Tok::MinusAssign => "-=",
         Tok::StarAssign => "*=",
         Tok::SlashAssign => "/=",
+        Tok::PercentAssign => "%=",
         Tok::Plus => "+",
         Tok::Minus => "-",
         Tok::Star => "*",
@@ -557,7 +561,9 @@ fn known_functions(toks: &[Token]) -> (std::collections::HashSet<String>, Vec<(S
     for i in 0..toks.len() {
         match &toks[i].tok {
             Tok::Kw(Kw::Define) => {
-                if let (Some(f), Some(_)) = (ident(i + 1), ident(i + 2)) {
+                // the first parameter may be inside parentheses: `عرّف ف(أ، ب)`
+                let paren = matches!(toks.get(i + 2).map(|t| &t.tok), Some(Tok::LParen));
+                if let (Some(f), Some(_)) = (ident(i + 1), ident(i + 2 + paren as usize)) {
                     fns.insert(f);
                 }
                 let mut j = i + 2;
@@ -986,8 +992,8 @@ impl<'s> Parser<'s> {
                 .with_suggestion(concat!(w!(kw.dict), " \"أ\" ", w!(ctx.is), " 1 ", w!(kw.and), " \"ب\" ", w!(ctx.is), " 2")),
             Tok::Question => Diagnostic::error("P021", sp, "لا تُستعمل علامة «؟» في هذه الصياغة.")
                 .with_help(concat!("لتمرير الفشل إلى المستدعي اكتب «", w!(kw.try), "» قبل التعبير: ", w!(kw.let), " س = ", w!(kw.try), " ", w!(lib.files.read), " \"ملف.txt\".")),
-            Tok::PlusAssign | Tok::MinusAssign | Tok::StarAssign | Tok::SlashAssign => {
-                Diagnostic::error("P020", sp, "اكتب العمليات المختصرة (+= -= *= /=) في سطر مستقل.")
+            Tok::PlusAssign | Tok::MinusAssign | Tok::StarAssign | Tok::SlashAssign | Tok::PercentAssign => {
+                Diagnostic::error("P020", sp, "اكتب العمليات المختصرة (+= -= *= /= %=) في سطر مستقل.")
                     .with_help(concat!("تزيد س += 1 قيمة س بمقدار 1. اكتبها في سطر مستقل بعد اسم المتغير (أو الحقل)، دون تعبير أو كلمة مثل «", w!(kw.say), "»."))
             }
             Tok::Ident(n) if n.starts_with('و') && n.chars().count() > 3 && n[2..].starts_with("ال") => {
@@ -1849,6 +1855,7 @@ impl<'s> Parser<'s> {
             Tok::MinusAssign => Some(BinOp::Sub),
             Tok::StarAssign => Some(BinOp::Mul),
             Tok::SlashAssign => Some(BinOp::Div),
+            Tok::PercentAssign => Some(BinOp::Mod),
             _ => None,
         };
         if let Some(op) = compound {
@@ -2120,7 +2127,7 @@ impl<'s> Parser<'s> {
             self.parse_expr()?
         } else if self.at_kw(Kw::From) {
             let from_sp = self.bump().span;
-            let a = self.with_ctx(Ctx { item: false, no_preps: true }, |p| p.parse_additive())?;
+            let a = self.with_ctx(Ctx { no_preps: true, ..Ctx::default() }, |p| p.parse_additive())?;
             let down = self.at_kw(Kw::Down);
             if down {
                 self.bump();
@@ -2195,19 +2202,27 @@ impl<'s> Parser<'s> {
         let start = self.bump().span;
         let name = self.expect_ident("اسم الدالة")?;
         let mut params = vec![];
-        if let Tok::Ident(_) = self.peek() {
+        // `عرّف ف(أ، ب)` is `عرّف ف أ مع ب`
+        let paren = self.at(&Tok::LParen);
+        if paren {
+            let open = self.bump().span;
+            self.brackets.push(('(', open));
+        }
+        if paren || matches!(self.peek(), Tok::Ident(_)) {
             let pname = self.expect_ident("اسم المعامل")?;
             params.push(Param { prep: None, name: pname, ty: None, default: None });
         }
-        while let Tok::Kw(k) = self.peek().clone() {
-            if !is_prep(k) {
-                break;
-            }
+        loop {
+            let (k, after) = match self.peek() {
+                Tok::Kw(k) if is_prep(*k) => (*k, "اسم المعامل بعد حرف الجر"),
+                Tok::Comma if !params.is_empty() => (Kw::With, "اسم المعامل بعد الفاصلة"),
+                _ => break,
+            };
             self.bump();
-            let pname = self.expect_ident("اسم المعامل بعد حرف الجر")?;
+            let pname = self.expect_ident(after)?;
             let default = if self.at(&Tok::Assign) {
                 self.bump();
-                Some(self.with_ctx(Ctx { item: false, no_preps: true }, |p| p.parse_additive())?)
+                Some(self.with_ctx(Ctx { no_preps: true, ..Ctx::default() }, |p| p.parse_additive())?)
             } else {
                 None
             };
@@ -2219,8 +2234,11 @@ impl<'s> Parser<'s> {
             let sp = self.cur_span();
             return Err(self.error(
                 Diagnostic::error("P001", sp, concat!("«", w!(kw.and), "» لا تفصل معاملات الدالة."))
-                    .with_help(concat!("افصلها بحرف جر كما في ", w!(kw.define), " جمع أ مع ب على ج")),
+                    .with_help(concat!("افصلها بحرف جر كما في ", w!(kw.define), " جمع أ مع ب على ج، أو بالفاصلة: ", w!(kw.define), " جمع(أ، ب)")),
             ));
+        }
+        if paren {
+            self.expect_close(Tok::RParen)?;
         }
         // a loop around the definition is not a loop around its body
         let loops = std::mem::take(&mut self.loop_depth);

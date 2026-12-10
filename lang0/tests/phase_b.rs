@@ -233,7 +233,10 @@ fn the_bridge_stays_silent_when_it_would_be_wrong() {
     silent("in_comment2", "-- print(\"x\")\nfoo # return 5\n", "X001");
     // a parse error whose line does not start with a table word, whatever else it holds
     silent("mid_line", "ليكن س = (print\n", "P004");
-    silent("mid_line_and", "اطبع (3 and\n", "P001");
+    // an English logic word further along the line is explained where it stands (`english_mid_hint`)
+    let err = fails("mid_line_and", "اطبع (3 and\n", "P001");
+    assert_eq!(err.matches(HINT).count(), 1, "{err}");
+    assert!(err.contains("«and» تُكتب في نهج «و»"), "{err}");
     // errors of the other two messages carry no bridge
     silent("p006", "إذا 3 > 2\nاطبع 1\n", "P006");
 }

@@ -1,7 +1,7 @@
 ﻿# مثبّت نهج بخطوة وحدة: بياخد مجلد توزيع (من editor\dist.ps1) وبيطلع ملف واحد nahj-<إصدار>-setup.exe.
 # بيترجم Setup.cs بـcsc تبع .NET Framework 4 (موجود بكل ويندوز 10/11): ما في أدوات للتنزيل.
 # الاستعمال:
-#   powershell -ExecutionPolicy Bypass -File إطلاق\مثبّت\ابنِ_المثبّت.ps1 -Source build\dist-test\nahj-0.1.0 [-Out build\installer]
+#   powershell -ExecutionPolicy Bypass -File إطلاق\مثبّت\ابنِ_المثبّت.ps1 -Source build\dist-test\nahj-0.1.1 [-Out build\installer]
 param([Parameter(Mandatory = $true)][string]$Source, [string]$Out = (Join-Path $(if ($env:NAHJ_BUILD_ROOT) { $env:NAHJ_BUILD_ROOT } else { 'build' }) 'installer'), [string]$Version)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8

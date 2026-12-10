@@ -122,7 +122,7 @@ const grammar = {
     },
     operators: {
       patterns: [
-        { name: 'keyword.operator.arithmetic.lang0', match: '\\+=|-=|\\*=|/=|//|[+\\-*/%^×÷]' },
+        { name: 'keyword.operator.arithmetic.lang0', match: '\\+=|-=|\\*=|/=|%=|//|[+\\-*/%^×÷]' },
         { name: 'keyword.operator.comparison.lang0', match: '==|!=|<=|>=|[<>≤≥≠]' },
         { name: 'keyword.operator.assignment.lang0', match: '=' },
       ],

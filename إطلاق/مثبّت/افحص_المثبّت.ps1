@@ -1,7 +1,7 @@
 ﻿# فحص المثبّت: تثبيت ← تشغيل ← ترقية بمكانها ← إزالة، بمجلد نظيف فيه عربي وفراغ.
 # كل السجل بيروح لمفتاح فحص (HKCU\Software\NahjInstallTest) والاختصارات لمجلد فحص، فما بنلمس ربط ملفات مجدي ولا PATH تبعه.
 # بلا أي نافذة (/quiet). الخروج 0 = كله تمام.
-#   powershell -ExecutionPolicy Bypass -File إطلاق\مثبّت\افحص_المثبّت.ps1 -Setup build\installer\nahj-0.1.0-setup.exe
+#   powershell -ExecutionPolicy Bypass -File إطلاق\مثبّت\افحص_المثبّت.ps1 -Setup build\installer\nahj-0.1.1-setup.exe
 param([Parameter(Mandatory = $true)][string]$Setup, [string]$Work = (Join-Path $(if ($env:NAHJ_BUILD_ROOT) { $env:NAHJ_BUILD_ROOT } else { 'build' }) 'installer-check'))
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8

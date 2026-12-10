@@ -883,9 +883,9 @@ fn exec<'a>(it: &mut Interp<'a>, mut cur: usize, mut ip: usize, mut base: usize)
             }
             Op::Not => {
                 let v = pop!();
-                match v {
-                    Value::Bool(b) => st.stack.push(Value::Bool(!b)),
-                    other => fail!(it.x018(span!(), &other)),
+                match v.truth() {
+                    Some(b) => st.stack.push(Value::Bool(!b)),
+                    None => fail!(it.x018(span!(), &v)),
                 }
             }
             // on the hot path: these run once every round of a loop that declares a variable
@@ -910,33 +910,40 @@ fn exec<'a>(it: &mut Interp<'a>, mut cur: usize, mut ip: usize, mut base: usize)
                 }
                 ip = t as usize
             }
+            // 1 and 0 stand for `صح` / `خطأ` here (`Value::truth`)
             Op::JumpIfFalse(t) => match pop!() {
-                Value::Bool(true) => {}
-                Value::Bool(false) => ip = t as usize,
+                Value::Bool(true) | Value::Int(1) => {}
+                Value::Bool(false) | Value::Int(0) => ip = t as usize,
                 other => fail!(it.x018(span!(), &other)),
             },
             Op::AndJump(t) => match pop!() {
-                Value::Bool(true) => {}
-                Value::Bool(false) => {
+                Value::Bool(true) | Value::Int(1) => {}
+                Value::Bool(false) | Value::Int(0) => {
                     st.stack.push(Value::Bool(false));
                     ip = t as usize;
                 }
                 other => fail!(it.x018(span!(), &other)),
             },
             Op::OrJump(t) => match pop!() {
-                Value::Bool(false) => {}
-                Value::Bool(true) => {
+                Value::Bool(false) | Value::Int(0) => {}
+                Value::Bool(true) | Value::Int(1) => {
                     st.stack.push(Value::Bool(true));
                     ip = t as usize;
                 }
                 other => fail!(it.x018(span!(), &other)),
             },
-            Op::AssertBool => {
-                if !matches!(st.stack.last(), Some(Value::Bool(_))) {
+            // the result of `و` / `أو` is always a boolean value
+            Op::AssertBool => match st.stack.last().and_then(Value::truth) {
+                Some(b) => {
+                    if let Some(top) = st.stack.last_mut() {
+                        *top = Value::Bool(b);
+                    }
+                }
+                None => {
                     let v = pop!();
                     fail!(it.x018(span!(), &v));
                 }
-            }
+            },
             Op::RangeSetup { h, exit, down } => {
                 let (Value::Int(s), Value::Int(e)) = (&st.stack[base + h as usize], &st.stack[base + h as usize + 1]) else {
                     unreachable!()
@@ -1196,8 +1203,8 @@ fn exec<'a>(it: &mut Interp<'a>, mut cur: usize, mut ip: usize, mut base: usize)
                 }
             }
             Op::Require(i) | Op::Ensure(i) => match pop!() {
-                Value::Bool(true) => {}
-                Value::Bool(false) => {
+                Value::Bool(true) | Value::Int(1) => {}
+                Value::Bool(false) | Value::Int(0) => {
                     let site = &prog.contracts[i as usize];
                     let call = call_span(&st, prog);
                     let vals: Vec<(&str, &Value)> = site.vals.iter().map(|(n, s)| (n.as_str(), &st.stack[base + *s as usize])).collect();

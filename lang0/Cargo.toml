@@ -1,6 +1,6 @@
 [package]
 name = "lang0"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Working codename for an Arabic-first general-purpose programming language"
 license = "MIT OR Apache-2.0"

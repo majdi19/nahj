@@ -214,6 +214,7 @@ static ENGLISH: &[(&str, &str, &str)] = {
         then!("and", w!(kw.and), w!(kw.if), " 5 > 3 ", w!(kw.and), " 2 > 1"),
         then!("or", w!(kw.or), w!(kw.if), " 5 > 3 ", w!(kw.or), " 2 > 1"),
         then!("not", w!(kw.not), w!(kw.if), " ", w!(kw.not), " ", w!(kw.false)),
+        then!("none", concat!(w!(kw.no), " ", w!(ctx.nothing)), w!(kw.let), " نتيجة = ", w!(kw.no), " ", w!(ctx.nothing)),
         then!("len", w!(fn.len), w!(kw.say), " ", w!(fn.len), " \"نهج\""),
     ]
 };
@@ -241,6 +242,25 @@ pub fn english_line_hint(src: &str, at: usize) -> Option<String> {
     let line = src.get(start..)?.lines().next()?.trim_start();
     let end = line.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(line.len());
     english_hint(&line[..end], src)
+}
+
+/// `english_hint` for an English operator or value further along that line (`إذا س > 0 and س < 5`), outside text and comments.
+pub fn english_mid_hint(src: &str, at: usize) -> Option<String> {
+    let at = at.min(src.len());
+    let start = src.as_bytes()[..at].iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    let line = src.get(start..)?.lines().next()?;
+    for part in line.split('"').step_by(2) {
+        let code = part.split('#').next().unwrap_or("");
+        let code = code.split("--").next().unwrap_or("");
+        let hint = code
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .filter(|w| matches!(*w, "and" | "or" | "not" | "True" | "False" | "None"))
+            .find_map(|w| english_hint(w, src));
+        if hint.is_some() || code.len() < part.len() {
+            return hint;
+        }
+    }
+    None
 }
 
 /// The optional grammar-as-meaning pieces (`parser/nahw.rs`, `قرارات/قطع.md`).

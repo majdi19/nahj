@@ -102,7 +102,8 @@ export function reportError(e) {
 
 // ---------------------------------------------------------------- logic and comparison
 
-const b = (x) => (x === true ? 1 : x === false ? 0 : failWith("the condition must be true or false", { code: "X018", value: x, type: typename(x) }));
+// 1 and 0 stand for the two truth values (floats are objects of their own, so 1.0 is not one of them)
+const b = (x) => (x === true || x === 1 || x === 1n ? 1 : x === false || x === 0 || x === 0n ? 0 : failWith("the condition must be true or false", { code: "X018", value: x, type: typename(x) }));
 const s = (x) => { if (x instanceof L || x instanceof D) x.s = true; return x; };
 
 function eq(a, b2) {

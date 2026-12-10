@@ -6,7 +6,7 @@
   "binary_full_kb": 2800,
   "tools_wasm_kb": 520,
   "tools_wasm_gzip_kb": 220,
-  "publish_wasm_kb": 970,
+  "publish_wasm_kb": 990,
   "publish_page_kb": 715,
   "startup_ms": 25,
   "vm_fib_ms": 75,

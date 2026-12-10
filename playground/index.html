@@ -82,10 +82,10 @@
 <body>
 <header>
   <h1>ملعب «نهج»</h1>
-  <span class="tag">جرّب لغة البرمجة العربية من هون، بدون تثبيت</span>
+  <span class="tag">جرّب لغة البرمجة العربية من هنا، دون تثبيت</span>
   <span class="spacer"></span>
   <label class="legend" for="examples">أمثلة:</label>
-  <select id="examples"><option>بيتحمّل...</option></select>
+  <select id="examples"><option>جارٍ التحميل...</option></select>
   <button class="run" id="run" title="Ctrl+Enter">شغّل ▶</button>
 </header>
 <main>
@@ -152,7 +152,7 @@ async function loadExamples() {
     return;
   }
   sel.innerHTML = examples
-    .map((ex, i) => `<option value="${i}">${ex.works ? "✓" : "⏳"} ${ex.title}${ex.works ? "" : " (لسا ما بيشتغل)"}</option>`)
+    .map((ex, i) => `<option value="${i}">${ex.works ? "✓" : "⏳"} ${ex.title}${ex.works ? "" : " (لا يعمل بعد)"}</option>`)
     .join("");
   sel.onchange = () => pick(+sel.value);
   if (examples.length) pick(0);
@@ -162,7 +162,7 @@ function pick(i) {
   code.value = ex.code;
   $("input").value = ex.input || "";
   updateGutter();
-  out.textContent = ex.works ? "جاهز. اضغط «شغّل»." : "هاد المثال لسا ما بيشتغل بالنسخة الحالية، بس تقدر تجربه وتشوف رسالة الخطأ.";
+  out.textContent = ex.works ? "جاهز. اضغط «شغّل»." : "هذا المثال لا يعمل بعد في النسخة الحالية، لكن يمكنك تجربته لترى رسالة الخطأ.";
   status.textContent = "";
 }
 
@@ -170,7 +170,7 @@ async function run() {
   const btn = $("run");
   btn.disabled = true;
   status.className = "status";
-  status.textContent = "بيشتغل...";
+  status.textContent = "يعمل الآن...";
   try {
     const r = await (await fetch("/api/run", {
       method: "POST",
@@ -184,11 +184,11 @@ async function run() {
       e.textContent = r.stderr.trim();
       out.appendChild(e);
     }
-    if (!r.stdout && !r.stderr) out.textContent = "(البرنامج اشتغل وما طبع إشي)";
+    if (!r.stdout && !r.stderr) out.textContent = "(عمل البرنامج ولم يطبع شيئًا)";
     status.className = "status " + (r.ok ? "ok" : "bad");
     status.textContent = (r.ok ? "✓ اشتغل" : "✗ في خطأ") + ` · ${r.ms} ملّي ثانية`;
   } catch (err) {
-    out.textContent = "ما قدرت أوصل للخادم. تأكد إنه شغّال.";
+    out.textContent = "تعذّر الاتصال بالخادم. تأكد من أنه يعمل.";
     status.className = "status bad";
     status.textContent = "";
   } finally {

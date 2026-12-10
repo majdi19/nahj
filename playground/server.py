@@ -53,7 +53,7 @@ def run_code(code: str, stdin: str) -> dict:
             return {
                 "ok": False,
                 "stdout": "",
-                "stderr": f"البرنامج طوّل أكثر من {TIME_LIMIT} ثواني فوقّفناه. يمكن في حلقة ما بتخلص؟",
+                "stderr": f"استغرق البرنامج أكثر من {TIME_LIMIT} ثوانٍ فأوقفناه. ربما فيه حلقة لا تنتهي؟",
                 "ms": TIME_LIMIT * 1000,
             }
         ms = int((time.perf_counter() - t0) * 1000)
@@ -169,7 +169,7 @@ if __name__ == "__main__":
                 idle = time.time() - (Handler.last_ping or started)
                 limit = 30 if Handler.last_ping else 180
                 if idle > limit:
-                    print("ما في صفحة مفتوحة، الملعب وقف.", flush=True)
+                    print("لا توجد صفحة مفتوحة، فتوقف الملعب.", flush=True)
                     server.shutdown()
                     return
 

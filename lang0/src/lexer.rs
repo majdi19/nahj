@@ -116,7 +116,7 @@ fn resolve_prose_words(src: &str, toks: &mut Vec<Token>) {
             break;
         }
         let uses: Vec<usize> = (0..toks.len()).filter(|&i| matches!(&toks[i].tok, Tok::Ident(n) if n == word)).collect();
-        let binds = |i: usize| matches!(toks.get(i + 1).map(|t| &t.tok), Some(Tok::Assign | Tok::PlusAssign | Tok::MinusAssign | Tok::StarAssign | Tok::SlashAssign));
+        let binds = |i: usize| matches!(toks.get(i + 1).map(|t| &t.tok), Some(Tok::Assign | Tok::PlusAssign | Tok::MinusAssign | Tok::StarAssign | Tok::SlashAssign | Tok::PercentAssign));
         if uses.is_empty() || uses.iter().any(|&i| !starts_line(toks, i) || binds(i)) {
             continue;
         }
@@ -738,21 +738,27 @@ impl<'a> Lexer<'a> {
             ('/', Some('/')) => two(self, Tok::SlashSlash),
             ('/', Some('=')) => two(self, Tok::SlashAssign),
             ('/', _) | ('÷', _) => Tok::Slash,
+            ('%', Some('=')) | ('٪', Some('=')) => two(self, Tok::PercentAssign),
             ('%', _) | ('٪', _) => Tok::Percent,
             ('^', _) => Tok::Caret,
             _ => {
+                // `&&` and `||` are one mistake, not two
+                let doubled = matches!(c, '&' | '|') && next == Some(c);
+                if doubled {
+                    self.bump();
+                }
                 let sp = self.span(start, self.pos);
                 let help = match c {
                     '!' => concat!("إذا قصدت النفي فاكتب كلمة ", w!(kw.not), "، ولعدم المساواة اكتب !=."),
-                    '&' => concat!("لـ\"و\" المنطقية اكتب كلمة ", w!(kw.and), "."),
-                    '|' => concat!("لـ\"أو\" المنطقية اكتب كلمة ", w!(kw.or), "."),
+                    '&' => concat!("اكتب كلمة «", w!(kw.and), "» بدلًا منه، مثل: ", w!(kw.if), " س > 0 ", w!(kw.and), " س < 10"),
+                    '|' => concat!("اكتب كلمة «", w!(kw.or), "» بدلًا منه، مثل: ", w!(kw.if), " س < 0 ", w!(kw.or), " س > 10"),
                     '\'' => "اكتب النص بين علامتي تنصيص مزدوجتين مثل \"نص\".",
                     '«' | '»' | '“' | '”' | '„' => "اكتب النص بين علامتي تنصيص مزدوجتين مثل \"نص\".",
                     '\\' => "اكتب الشرطة \\ داخل النص فقط (\\س سطر جديد، \\ج مسافة جدولة). للقسمة اكتب /.",
                     _ => "احذف هذا الرمز، أو ضعه في نص بين علامتي تنصيص.",
                 };
                 self.err(
-                    Diagnostic::error("L012", sp, format!("الرمز «{c}» غير مفهوم هنا."))
+                    Diagnostic::error("L012", sp, format!("الرمز «{}» غير مفهوم هنا.", &self.src[start..self.pos]))
                         .with_help(help),
                 );
                 return;

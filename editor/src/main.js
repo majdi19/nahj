@@ -1018,6 +1018,20 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ───────────── بدء التشغيل ─────────────
+/** نسخة ثانية من مِداد (نقر مزدوج على ملف والمحرر مفتوح) سلّمت ملفاتها لنافذتنا: نفتحها بتبويبات (المفتوح أصلًا يُفعَّل). */
+async function drainOpenedFiles() {
+  try {
+    const { files, errors } = await invoke('take_opened_files');
+    for (const f of files) await openFileDoc(f.text, f.name, { path: f.path });
+    if (files.length) { firstLaunch = false; syncStartCard(); }
+    for (const e of errors) flash('تعذّر فتح الملف: ' + e);
+  } catch (e) { flash('تعذّر فتح الملف: ' + (e.message || e)); }
+}
+function listenForOpenedFiles() {
+  const handler = window.__TAURI_INTERNALS__.transformCallback(() => { drainOpenedFiles(); });
+  invoke('plugin:event|listen', { event: 'midad-open-files', target: { kind: 'Any' }, handler }).catch(() => {});
+  drainOpenedFiles(); // ملف وصل والواجهة ما جهزت بعد
+}
 if (lessons) $('start-lesson').onclick = () => { lessons.start(); };
 window.__app = {
   learn, openLearn, toggleSplit, explorer, registry, keys, palette, layout, settingsUI, engine, EXAMPLES, runProgram, lineDir, get firstLaunch() { return firstLaunch; }, loadText, settings, guide, py, cons, lessons,
@@ -1036,6 +1050,7 @@ if (!store.set('probe', '1')) storageState(false); // مسكّر من الأول
           firstLaunch = false;
         }
       } catch (error) { flash('تعذّر فتح الملف: ' + (error.message || error)); }
+      listenForOpenedFiles();
     }
     runBtn.disabled = false;
     syncStartCard();

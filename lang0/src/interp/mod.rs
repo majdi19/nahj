@@ -714,9 +714,10 @@ impl<'a> Interp<'a> {
     }
 
     pub fn eval_cond(&mut self, e: &Expr) -> R<bool> {
-        match self.eval(e)? {
-            Value::Bool(b) => Ok(b),
-            other => Err(self.x018(e.span, &other).into()),
+        let v = self.eval(e)?;
+        match v.truth() {
+            Some(b) => Ok(b),
+            None => Err(self.x018(e.span, &v).into()),
         }
     }
 

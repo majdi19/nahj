@@ -321,6 +321,17 @@ impl Value {
         Value::List(Rc::new(v.into()))
     }
 
+    /// The value of a condition (`إذا`, `طالما`, `و`, `أو`, `ليس`): `صح` / `خطأ`, and the whole numbers 1 and 0 that stand for
+    /// them. Every other value is not a condition (X018); printing and equality are not affected.
+    #[inline]
+    pub fn truth(&self) -> Option<bool> {
+        match self {
+            Value::Bool(b) => Some(*b),
+            Value::Int(n @ (0 | 1)) => Some(*n == 1),
+            _ => None,
+        }
+    }
+
     /// Arabic type name used in messages and by `نوع_القيمة`.
     pub fn type_name(&self) -> String {
         match self {

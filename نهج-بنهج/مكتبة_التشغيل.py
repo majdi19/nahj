@@ -188,6 +188,9 @@ def _cat(*values):
 def _b(x):
     if x is True or x is False:
         return x
+    # 1 and 0 stand for the two truth values
+    if x.__class__ is int and (x == 0 or x == 1):
+        return x == 1
     _fail("the condition must be true or false")
 
 

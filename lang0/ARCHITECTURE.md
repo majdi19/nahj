@@ -56,7 +56,7 @@ Runtime codes (interpreter lane must use these):
 | X015 | recursion too deep (limit ~ 2000 frames; must not overflow the Rust stack) |
 | X016 | input ended while `اسأل` was waiting |
 | X017 | module not found for `استخدم` |
-| X018 | condition is not صح/غلط (no truthiness! `إذا ٥:` is an error) |
+| X018 | condition is not صح/خطأ nor the whole number 1 or 0 (no other truthiness: `إذا ٥` is an error) |
 | X019 | `توقف`/`تابع` outside a loop, `أرجع` outside a function |
 | X020 | file error inside `ملفات` (only when not returned as فشل) |
 | X023 | Python library used without the `python` feature (browser / default build) |
@@ -130,7 +130,9 @@ What a program may write is in `SYNTAX.md` (the only list of words, statements a
   *captured by value* for locals. Lambdas `س يعطي تعبير` capture by value, when they are
   created, the nearest visible binding of each name (a local before a global of the same name).
   A function without `أرجع` gives `فراغ`. Parameters after a preposition may have defaults.
-- **Conditions must be منطقي** (X018). `و`/`أو` short-circuit. `ليس` negates.
+- **Conditions must be منطقي** (X018). The whole numbers 1 and 0 stand for صح and خطأ in boolean contexts only (`إذا`,
+  `طالما`, contracts, `التي`, `و`/`أو`/`ليس`, whose results are always منطقي); printing and equality do not change.
+  `و`/`أو` short-circuit. `ليس` negates.
 - **Numbers:** `صحيح` is unbounded: `Value::Int(i64)` when it fits, `Value::Big(Rc<BigInt>)` beyond (built ONLY by `Value::from_big`, which narrows; all arithmetic lives in `src/num.rs`, used by the interpreter, the VM slow path and the native libraries). A result over `num::MAX_BITS` (1,000,000 bits) is X004, refused BEFORE a product or power is computed when the overflow is certain. `/` always returns عشري (exactly rounded, also above 2^53). `//` floor division
   (ints -> int). `%` modulo (sign of divisor, like Python). `^` power: int^non-negative int -> int
   (checked), otherwise float. Mixed int/float -> float. Comparisons across int/float allowed.

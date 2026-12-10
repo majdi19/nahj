@@ -4,11 +4,11 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 mod folder;
@@ -335,6 +335,53 @@ fn initial_file() -> Result<Option<OpenedFile>, String> {
     startup_source_path().as_deref().map(opened).transpose()
 }
 
+/// ملفات نهج وصلت من نسخة ثانية من «مِداد» (نقر مزدوج على ملف والمحرر مفتوح): تنتظر هنا حتى تسحبها الواجهة وتفتحها بنافذتنا.
+#[derive(Default)]
+struct PendingFiles(Mutex<Vec<PathBuf>>);
+
+/// ملفات النهج بين وسطاء نسخة ثانية. المسار النسبي يُحلّ على مجلد عمل تلك النسخة لا مجلدنا.
+fn source_paths_in(args: &[String], cwd: &str) -> Vec<PathBuf> {
+    args.iter().skip(1).map(|a| Path::new(cwd).join(a)).filter(|p| fsio::is_source_file(p)).collect()
+}
+
+#[derive(Serialize)]
+struct OpenedBatch {
+    files: Vec<OpenedFile>,
+    errors: Vec<String>,
+}
+
+/// الواجهة تسحب الملفات المنتظرة (عند الإقلاع وكلما وصلتها إشارة «midad-open-files»). تفرّغ الطابور مرة واحدة.
+#[tauri::command]
+fn take_opened_files(pending: tauri::State<PendingFiles>) -> OpenedBatch {
+    let paths = std::mem::take(&mut *pending.0.lock().unwrap_or_else(|e| e.into_inner()));
+    let mut batch = OpenedBatch { files: Vec::new(), errors: Vec::new() };
+    for path in paths {
+        match opened(&path) {
+            Ok(file) => batch.files.push(file),
+            Err(e) => batch.errors.push(format!("{}: {e}", fsio::file_name(&path))),
+        }
+    }
+    batch
+}
+
+/// نسخة ثانية انطلقت: لا نافذة جديدة. نرفع نافذتنا ونسلّمها الملف.
+fn second_instance(app: &tauri::AppHandle, args: Vec<String>, cwd: String) {
+    let files = source_paths_in(&args, &cwd);
+    if !files.is_empty() {
+        if let Some(pending) = app.try_state::<PendingFiles>() {
+            pending.0.lock().unwrap_or_else(|e| e.into_inner()).extend(files);
+        }
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        // ما زالت مخفية = لم تجهز بعد؛ ستظهر وحدها عند الجاهزية وتسحب الطابور.
+        if matches!(w.is_visible(), Ok(true)) {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+    }
+    let _ = app.emit("midad-open-files", ());
+}
+
 #[tauri::command]
 fn show_start_window(window: tauri::WebviewWindow) -> Result<(), String> {
     if !window.is_visible().map_err(|e| e.to_string())? {
@@ -391,8 +438,11 @@ pub fn run() {
         std::process::exit(1);
     }
     tauri::Builder::default()
+        // أول إضافة: نسخة ثانية (نقر مزدوج على .nahj والمحرر مفتوح) تُسلّم وسطاءها لهذه النسخة وتخرج
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| second_instance(app, args, cwd)))
+        .manage(PendingFiles::default())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![run_program, stop_program, run_start, run_answer, run_eval, run_alive, run_stop, x64::x64_info, x64::x64_start, engine_info, open_file_dialog, save_file_dialog, read_text_file, write_text_file, read_module_file, publish::publish_to_desktop, initial_file, show_start_window, folder::pick_folder, folder::list_folder, folder::open_in_folder, verify::verify_source, verify::verify_stop])
+        .invoke_handler(tauri::generate_handler![run_program, stop_program, run_start, run_answer, run_eval, run_alive, run_stop, x64::x64_info, x64::x64_start, engine_info, open_file_dialog, save_file_dialog, read_text_file, write_text_file, read_module_file, publish::publish_to_desktop, initial_file, take_opened_files, show_start_window, folder::pick_folder, folder::list_folder, folder::open_in_folder, verify::verify_source, verify::verify_stop])
         .setup(|app| {
             if let Some(w) = app.get_webview_window("main") {
                 if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128.png")) {

@@ -79,9 +79,9 @@ impl<'s> Parser<'s> {
         };
         let mut end = head.span;
         let mut args = vec![Arg { name: None, value: input }];
-        while let Some(k) = self.prep_here() {
+        while let Some(k) = self.arg_word_here() {
             let psp = self.bump().span;
-            let v = self.with_ctx(Ctx { item: self.ctx.item, no_preps: true }, |p| p.parse_additive())?;
+            let v = self.with_ctx(Ctx { no_preps: true, ..self.ctx }, |p| p.parse_additive())?;
             end = end.to(v.span);
             args.push(Arg { name: Some(ident_at(kw_name(k), psp)), value: v });
             self.chain_guard(args.len())?;
@@ -119,7 +119,7 @@ impl<'s> Parser<'s> {
 
     /// One item of a `و`-separated list (قل items, constructor fields, list/dict items).
     pub(super) fn parse_item(&mut self) -> PResult<Expr> {
-        self.nested(|p| p.with_ctx(Ctx { item: true, no_preps: false }, |p| p.parse_or()))
+        self.nested(|p| p.with_ctx(Ctx { item: true, ..Ctx::default() }, |p| p.parse_or()))
     }
 
     fn parse_or(&mut self) -> PResult<Expr> {
@@ -491,6 +491,8 @@ impl<'s> Parser<'s> {
         let callee = name_expr(&name, head.span);
         let mut args = vec![];
         let mut end = head.span;
+        // `ف(أ، ب)`: the parentheses held the whole argument list
+        let mut listed_call = false;
         if neg {
             let sp = self.bump().span;
             let a = self.parse_atom()?;
@@ -498,21 +500,76 @@ impl<'s> Parser<'s> {
             end = end.to(span);
             let value = mk(ExprKind::Unary { op: UnaryOp::Neg, expr: Box::new(a) }, span);
             args.push(Arg { name: None, value });
+        } else if self.at(&Tok::LParen) {
+            let (span, many) = self.parse_paren_args(&mut args)?;
+            end = end.to(span);
+            listed_call = many;
         } else if self.atom_start_at(0) {
             let a = self.parse_app(false)?;
             end = end.to(a.span);
             args.push(Arg { name: None, value: a });
         }
         if allow {
-            while let Some(k) = self.prep_here() {
+            while let Some(k) = self.arg_word_here() {
                 let psp = self.bump().span;
-                let v = self.with_ctx(Ctx { item: self.ctx.item, no_preps: true }, |p| p.parse_additive())?;
+                let v = self.with_ctx(Ctx { no_preps: true, ..self.ctx }, |p| p.parse_additive())?;
                 end = end.to(v.span);
                 args.push(Arg { name: Some(ident_at(kw_name(k), psp)), value: v });
                 self.chain_guard(args.len())?;
             }
         }
-        Ok(mk(ExprKind::Call { callee: Box::new(callee), args }, head.span.to(end)))
+        let call = mk(ExprKind::Call { callee: Box::new(callee), args }, head.span.to(end));
+        if listed_call && self.at(&Tok::Bang) {
+            return self.parse_bangs(call);
+        }
+        Ok(call)
+    }
+
+    /// The parenthesised group right after a function name. Without a comma it is the one first argument, as it always was
+    /// (so `ف (س) * 2` keeps its reading). With commas it is the argument list: `ف(أ، ب)` is `ف أ مع ب`.
+    #[inline(never)]
+    fn parse_paren_args(&mut self, args: &mut Vec<Arg>) -> PResult<(Span, bool)> {
+        let open = self.bump().span;
+        self.brackets.push(('(', open));
+        let inside = Ctx { listed: true, ..Ctx::default() };
+        let first = self.with_ctx(inside, |p| p.parse_expr())?;
+        if !self.at(&Tok::Comma) {
+            let close = self.expect_close(Tok::RParen)?;
+            let mut e = mk(first.kind, open.to(close));
+            if self.at(&Tok::Bang) {
+                e = self.parse_bangs(e)?;
+            }
+            let mut n = 0;
+            while self.at_kw(Kw::Who) {
+                e = self.parse_relative(e)?;
+                n += 1;
+                self.chain_guard(n)?;
+            }
+            let span = e.span;
+            args.push(Arg { name: None, value: e });
+            return Ok((span, false));
+        }
+        args.push(Arg { name: None, value: first });
+        while self.at(&Tok::Comma) {
+            let comma = self.bump().span;
+            let value = self.with_ctx(inside, |p| p.parse_expr())?;
+            args.push(Arg { name: Some(ident_at(kw_name(Kw::With), comma)), value });
+            self.chain_guard(args.len())?;
+        }
+        let close = self.expect_close(Tok::RParen)?;
+        Ok((close, true))
+    }
+
+    /// The word that starts one more argument: a preposition, or a comma standing for «مع» (`ناند صح، خطأ`). Where commas
+    /// already separate something (the items of `قل` or a list, the arguments inside parentheses) they keep that meaning.
+    fn arg_word_here(&self) -> Option<Kw> {
+        self.prep_here().or_else(|| {
+            let comma = !self.ctx.item
+                && !self.ctx.listed
+                && self.at(&Tok::Comma)
+                && (self.atom_start_at(1) || matches!(self.peek_at(1), Tok::Minus));
+            comma.then_some(Kw::With)
+        })
     }
 
     /// Atom followed by optional relative clauses (`العلامات التي لا تقل عن 80`).
@@ -590,8 +647,8 @@ impl<'s> Parser<'s> {
         let not = if self.at_kw(Kw::Not) && self.cmp_phrase().is_none() { Some(self.bump().span) } else { None };
         let body = if let Some((op, n, canon)) = self.cmp_phrase() {
             self.bump_cmp(n, canon);
-            let item = self.ctx.item;
-            let rhs = self.nested(|p| p.with_ctx(Ctx { item, no_preps: false }, |p| p.parse_additive()))?;
+            let ctx = Ctx { no_preps: false, ..self.ctx };
+            let rhs = self.nested(|p| p.with_ctx(ctx, |p| p.parse_additive()))?;
             mk_bin(op, elem(who), rhs)
         } else if let Tok::Ident(name) = self.peek().clone() {
             let sp = self.bump().span;
@@ -805,7 +862,7 @@ impl<'s> Parser<'s> {
             if self.peek_at(1) != &Tok::Indent {
                 return Err(self.empty_list_hint());
             }
-            self.with_ctx(Ctx { item: true, no_preps: false }, |p| {
+            self.with_ctx(Ctx { item: true, ..Ctx::default() }, |p| {
                 p.parse_vertical("القائمة", |p, out| p.parse_item_line(out))
             })?
         } else if self.at_end_of_stmt() {
@@ -840,7 +897,7 @@ impl<'s> Parser<'s> {
             if self.peek_at(1) != &Tok::Indent {
                 return Err(self.empty_dict_hint());
             }
-            self.with_ctx(Ctx { item: true, no_preps: false }, |p| {
+            self.with_ctx(Ctx { item: true, ..Ctx::default() }, |p| {
                 p.parse_vertical("القاموس", |p, out| p.parse_pair_line(out))
             })?
         } else if self.at_end_of_stmt() {

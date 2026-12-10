@@ -114,7 +114,7 @@ try {
     await tap('.ask-in'); await type('20'); await enter();
   }
   await until('!!window.__lastRun');
-  const salutation = privateLessons ? 'أهلا يا سامي' : 'مرحبًا يا سامي';
+  const salutation = privateLessons ? 'أهلًا بك يا سامي' : 'مرحبًا يا سامي';
   check('answering by touch finishes the run', await ev(`__lastRun.ok && __lastRun.stdout.includes(${q(salutation)})`), q(await ev('window.__lastRun?.stdout')));
   await sleep(200);
   check('after the run the session line does not grab focus (the keyboard would cover the output)', await ev(`!document.activeElement?.closest('.repl')`));

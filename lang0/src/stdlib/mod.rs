@@ -782,10 +782,11 @@ fn b_filter(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
     }
     let mut out = Vec::new();
     for x in l.iter() {
-        match it.call_fn_values(&f, vec![x.clone()], span)? {
-            Value::Bool(true) => out.push(x.clone()),
-            Value::Bool(false) => {}
-            other => return Err(it.x018(span, &other).into()),
+        let keep = it.call_fn_values(&f, vec![x.clone()], span)?;
+        match keep.truth() {
+            Some(true) => out.push(x.clone()),
+            Some(false) => {}
+            None => return Err(it.x018(span, &keep).into()),
         }
     }
     Ok(Value::list(out))
@@ -805,11 +806,12 @@ fn live_filter(it: &mut Interp<'_>, l: &crate::seq::List, f: &Value, span: Span)
         if !crate::live::plain(x) {
             return Ok(None);
         }
-        match it.call_fn_values(f, vec![x.clone()], span)? {
+        let keep = it.call_fn_values(f, vec![x.clone()], span)?;
+        match keep.truth() {
             // the caller may still hold the earlier result: then this writes to a copy of it
-            Value::Bool(true) => std::rc::Rc::make_mut(&mut out).push(x.clone()),
-            Value::Bool(false) => {}
-            other => return Err(it.x018(span, &other).into()),
+            Some(true) => std::rc::Rc::make_mut(&mut out).push(x.clone()),
+            Some(false) => {}
+            None => return Err(it.x018(span, &keep).into()),
         }
     }
     l.live().set_filter(key, l.len(), out.clone());

@@ -45,6 +45,7 @@ pub enum Tok {
     MinusAssign, // -=
     StarAssign,  // *=
     SlashAssign, // /=
+    PercentAssign, // %=
     Plus,        // +
     Minus,       // -
     Star,        // * or ×

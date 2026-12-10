@@ -132,7 +132,7 @@ pub(crate) fn resolve_equals(toks: &mut [Token]) {
                 Tok::Kw(Kw::Define | Kw::Modify) => {
                     let mut j = i + 1;
                     while j < toks.len() && !matches!(toks[j].tok, Tok::Newline | Tok::Eof) {
-                        if is_equals(toks, j) && j >= 2 && is_ident(toks, j - 1) && matches!(toks[j - 2].tok, Tok::Kw(k) if is_prep(k)) {
+                        if is_equals(toks, j) && j >= 2 && is_ident(toks, j - 1) && (matches!(toks[j - 2].tok, Tok::Comma) || matches!(toks[j - 2].tok, Tok::Kw(k) if is_prep(k))) {
                             assign(toks, j);
                         }
                         j += 1;
@@ -209,7 +209,7 @@ fn defined_at(toks: &[Token]) -> Vec<usize> {
                 add(i + 2);
                 let mut j = i + 2;
                 while j < toks.len() && !matches!(toks[j].tok, Tok::Newline | Tok::Eof) {
-                    if matches!(toks[j].tok, Tok::Kw(k) if is_prep(k)) {
+                    if matches!(toks[j].tok, Tok::Comma | Tok::LParen) || matches!(toks[j].tok, Tok::Kw(k) if is_prep(k)) {
                         add(j + 1);
                     }
                     j += 1;

@@ -52,7 +52,7 @@ try {
       const r = await ev(`window.__lastRun && ({ stopped: __lastRun.stopped, ok: __lastRun.ok, n: __lastRun.diags.length, cards: document.querySelectorAll('.err-item').length })`);
       check(`example ${exs[i]} runs without error`, r && r.ok && !r.stopped && r.n === 0 && r.cards === 0, JSON.stringify(r));
       if (exs[i].startsWith('01')) {
-        const greeting = publicRelease ? 'مرحبًا يا سامي' : 'أهلا يا سامي';
+        const greeting = publicRelease ? 'مرحبًا يا سامي' : 'أهلًا بك يا سامي';
         check('example 01 asks and greets by name', answers === (publicRelease ? 1 : 2) && !!(await ev(`window.__lastRun?.stdout.includes(${JSON.stringify(greeting)})`)), `answers=${answers}`);
       }
     }

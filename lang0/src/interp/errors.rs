@@ -3,6 +3,10 @@
 use super::types::type_to_string;
 use super::*;
 
+/// the x64 window library (`استخدم نافذة`) that the interpreter does not have
+const WINDOW_LIB: &str = "نافذة";
+const WINDOW_HELP: &str = "«نافذة» مكتبة لبرامج النوافذ، ولا يشغّلها المفسّر. تُشغَّل برامج النوافذ بزر التشغيل في محرر مِداد.";
+
 pub fn edit_distance(a: &[char], b: &[char]) -> usize {
     let mut prev: Vec<usize> = (0..=b.len()).collect();
     for i in 1..=a.len() {
@@ -483,11 +487,38 @@ impl<'a> Interp<'a> {
     }
 
     pub fn x008_missing(&self, span: Span, fname: &str, pname: &str, params: Vec<&str>) -> Diagnostic {
+        let mut help = format!("مرّر قيمة أو عيّن قيمة افتراضية في التعريف ({pname} = ...). القيم المطلوبة: {}", params.join("، "));
+        if pname.starts_with(w!(kw.with)) {
+            let line = self.line_of(span);
+            if self.comma_among_items(line) {
+                help.push_str(&format!(
+                    " داخل «{say}» تفصل الفاصلة بين ما يُطبع. لتمرير أكثر من وسيط إلى «{fname}» ضع الوسطاء بين قوسين: {fname}(أ، ب)",
+                    say = w!(kw.say)
+                ));
+            } else if line.contains(&format!("{fname} (")) && line.contains(&format!(" {} ", w!(kw.with))) {
+                help.push_str(&format!(
+                    " ما بين القوسين بعد المسافة وسيط واحد. لتمرير وسيطين اكتب «{fname}(أ، ب)» أو «{fname} أ {with} ب» بلا قوسين.",
+                    with = w!(kw.with)
+                ));
+            }
+        }
         Diagnostic::error("X008", span, format!("الوسيط «{pname}» مفقود عند استدعاء «{fname}»."))
-            .with_help(format!(
-                "مرّر قيمة أو عيّن قيمة افتراضية في التعريف ({pname} = ...). القيم المطلوبة: {}",
-                params.join("، ")
-            ))
+            .with_help(help)
+    }
+
+    /// The source line that holds the start of `span`.
+    fn line_of(&self, span: Span) -> &str {
+        let text = &self.sm.get(span.file).text;
+        let Some(before) = text.get(..span.start as usize) else { return "" };
+        let start = before.rfind('\n').map_or(0, |i| i + 1);
+        text[start..].lines().next().unwrap_or("").trim_start()
+    }
+
+    /// Is this a `قل` line that has a comma? There the comma separates the printed items, not the arguments of a call.
+    #[cold]
+    fn comma_among_items(&self, line: &str) -> bool {
+        let first = line.split_whitespace().next().unwrap_or("");
+        matches!(crate::config::keyword(&crate::lexer::normalize_ident(first)), Some(crate::config::Kw::Say)) && line.contains(['،', ','])
     }
 
     pub fn x008_variant(&self, span: Span, info: &EnumInfo, idx: usize, given: usize) -> Diagnostic {
@@ -503,7 +534,31 @@ impl<'a> Interp<'a> {
     pub fn x009(&self, span: Span, v: &Value) -> Diagnostic {
         let src = self.snip(span);
         Diagnostic::error("X009", span, format!("لا يمكنك استدعاء «{src}» كدالة (نوعها {}).", v.type_name()))
-            .with_help(self.step_word_taken(span, &src).unwrap_or_else(|| "تستدعي الأقواس () الدوال فقط. تحقّق من الاسم ومن عدم وجود أقواس زائدة.".to_string()))
+            .with_help(
+                self.paren_arguments(span, &src)
+                    .or_else(|| self.step_word_taken(span, &src))
+                    .unwrap_or_else(|| "تستدعي الأقواس () الدوال فقط. تحقّق من الاسم ومن عدم وجود أقواس زائدة.".to_string()),
+            )
+    }
+
+    /// `ناند (أ مع ب)` is `ناند` of the call `أ مع ب` (as `مطلق (جمع 1 مع 2)` must stay): when `أ` turns out not to be a
+    /// function, say how the two arguments of the outer name are written.
+    #[cold]
+    fn paren_arguments(&self, span: Span, name: &str) -> Option<String> {
+        let text = &self.sm.get(span.file).text;
+        let before = text.get(..span.start as usize)?.trim_end().strip_suffix('(')?.trim_end();
+        let in_name = |c: char| c.is_alphanumeric() || c == '_' || crate::lexer::is_ignorable_in_ident(c);
+        let outer = &before[before.trim_end_matches(in_name).len()..];
+        if outer.is_empty() || crate::config::keyword(&crate::lexer::normalize_ident(outer)).is_some() {
+            return None;
+        }
+        let rest = text.get(span.end as usize..)?.lines().next()?.trim_start();
+        let (second, _) = rest.strip_prefix(w!(kw.with))?.strip_prefix(' ')?.split_once(')')?;
+        let second = second.trim();
+        Some(format!(
+            "قُرئ ما بين القوسين استدعاءً لـ«{name}». اكتب «{outer}({name}، {second})» أو «{outer} {name} {with} {second}» بلا قوسين.",
+            with = w!(kw.with)
+        ))
     }
 
     /// `زد ع 1` in a program that uses `زد` as a name of its own is a call of that name, not the step: say so.
@@ -648,6 +703,8 @@ impl<'a> Interp<'a> {
             crate::config::FILE_EXT, mod_files = w!(mod.files), mod_math = w!(mod.math));
         #[cfg(feature = "packs")]
         let help = help + &format!(" وإن كانت حزمة، فضعها في مجلد «{}/{name}/».", crate::config::PACK_DIR);
+        // the window library belongs to the x64 compiler, not to the interpreter: say where such a program runs
+        let help = if name == WINDOW_LIB { format!("{WINDOW_HELP} {help}") } else { help };
         Diagnostic::error("X017", span, format!("لم يُعثر على الوحدة «{name}».")).with_help(help)
     }
 
@@ -664,7 +721,7 @@ impl<'a> Interp<'a> {
             span,
             format!("يجب أن يكون الشرط {kw_true} أو خطأ، والقيمة هنا {} (نوعها {}).", short(v), v.type_name(), kw_true = w!(kw.true)),
         )
-        .with_help(format!("لا تحوّل اللغة الأعداد والنصوص تلقائيًا إلى صح/خطأ. اكتب مقارنة واضحة مثل {fix}"));
+        .with_help(format!("لا يُقبل مكان صح/خطأ من القيم الأخرى إلا 1 (صح) و0 (خطأ). اكتب مقارنة واضحة مثل {fix}"));
         if let Some(line) = self.fix_line(span, &fix) {
             d = d.with_suggestion(line);
         }

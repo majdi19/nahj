@@ -493,9 +493,12 @@ def _nahj_chr(n):
 
 #@cond
 def _nahj_cond(x):
-    if x is not True and x is not False:
-        raise TypeError("يجب أن يكون الشرط ⟦kw.true⟧ أو ⟦kw.false⟧")
-    return x
+    if x is True or x is False:
+        return x
+    # 1 and 0 stand for the two truth values
+    if type(x) is int and (x == 0 or x == 1):
+        return x == 1
+    raise TypeError("يجب أن يكون الشرط ⟦kw.true⟧ أو ⟦kw.false⟧")
 
 #@files | result
 def _nahj_read(path):

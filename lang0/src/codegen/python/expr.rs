@@ -85,7 +85,7 @@ impl Gen {
             }
             ExprKind::Unary { op, expr } => match op {
                 UnaryOp::Neg => (format!("-{}", self.exp(expr, P_UNARY)), P_UNARY),
-                UnaryOp::Not => (format!("not {}", self.bool_operand(expr, P_NOT)), P_NOT),
+                UnaryOp::Not => (format!("not {}", self.bool_operand(expr, P_NOT, true)), P_NOT),
             },
             ExprKind::Binary { op, left, right } => self.binary(*op, left, right),
             ExprKind::Call { callee, args } => self.gen_call(e, callee, args),
@@ -165,10 +165,12 @@ impl Gen {
     }
 
     /// An operand of `and` / `or` / `not`: Nahj refuses non-booleans, Python would not.
-    pub(super) fn bool_operand(&mut self, e: &Expr, min: u8) -> String {
+    /// `raw_unknown`: an operand of unknown type may stay as it is (`not` gives a boolean for 1 and 0 by itself; `and` / `or`
+    /// would give back the number, where Nahj gives `صح` / `خطأ`).
+    pub(super) fn bool_operand(&mut self, e: &Expr, min: u8, raw_unknown: bool) -> String {
         match self.ty(e) {
             Ty::Bool => self.exp(e, min),
-            Ty::Unknown if !self.opts.strict => self.exp(e, min),
+            Ty::Unknown if raw_unknown && !self.opts.strict => self.exp(e, min),
             _ => {
                 self.need("cond");
                 format!("_nahj_cond({})", self.exp(e, P_TERN))
@@ -181,9 +183,9 @@ impl Gen {
         match op {
             And | Or => {
                 let (word, p) = if op == And { ("and", P_AND) } else { ("or", P_OR) };
-                let a = self.bool_operand(l, p);
+                let a = self.bool_operand(l, p, false);
                 self.nohoist += 1;
-                let b = self.bool_operand(r, p + 1);
+                let b = self.bool_operand(r, p + 1, false);
                 self.nohoist -= 1;
                 (format!("{a} {word} {b}"), p)
             }

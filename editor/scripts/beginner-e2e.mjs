@@ -57,7 +57,7 @@ try {
   check('after Enter the answer is text on its question line and the box moves to the next question', await ev(`(() => { const d = document.querySelector('.ans').parentNode; return d.textContent === 'ما اسمك؟ سامي' && !d.classList.contains('asking') && document.querySelectorAll('.ol.asking').length === 1; })()`), await ev(`document.querySelector('.ans').parentNode.textContent`));
   await type('20'); await key('Enter', 13);
   await waitFor(`!!window.__lastRun`);
-  check('the run ends, no box or hint stays, the output is unchanged', await ev(`!document.querySelector('.ask-in, .asking') && __lastRun.ok && __lastRun.stdout === 'ما اسمك؟ سامي\\nكم عمرك؟ 20\\nأهلا يا سامي\\nأنت بالغ\\n'`), JSON.stringify(await ev(`__lastRun.stdout`)));
+  check('the run ends, no box or hint stays, the output is unchanged', await ev(`!document.querySelector('.ask-in, .asking') && __lastRun.ok && __lastRun.stdout === 'ما اسمك؟ سامي\\nكم عمرك؟ 20\\nأهلًا بك يا سامي\\nأنت بالغ\\n'`), JSON.stringify(await ev(`__lastRun.stdout`)));
   await shot('2-run');
   await run('ليكن س = اسأل ""'+String.fromCharCode(10)+'اطبع س');
   await waitFor(`!!document.querySelector('.ask-in')`);

@@ -180,7 +180,7 @@
       "patterns": [
         {
           "name": "keyword.operator.arithmetic.lang0",
-          "match": "\\+=|-=|\\*=|/=|//|[+\\-*/%^×÷]"
+          "match": "\\+=|-=|\\*=|/=|%=|//|[+\\-*/%^×÷]"
         },
         {
           "name": "keyword.operator.comparison.lang0",

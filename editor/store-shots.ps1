@@ -1,5 +1,5 @@
 ﻿# لقطات المتجر الثمانية بأمر واحد، وولا نافذة على شاشة المستخدم:
-#   powershell -ExecutionPolicy Bypass -File editor\store-shots.ps1 -Build C:\...\nahj-0.1.0 -Out C:\...\shots
+#   powershell -ExecutionPolicy Bypass -File editor\store-shots.ps1 -Build C:\...\nahj-0.1.1 -Out C:\...\shots
 #   -Build  مجلد توزيع مبني (فيه midad.exe ومعه z3)، من نفس الـcommit اللي انشغّل منه السكربت
 #   -Out    مجلد اللقطات
 # 1-4 و6-8 من نسخة الويب (بتنبني هون: editor\scripts\build.mjs) بكروم headless. 5 «تحقّق» من تطبيق -Build على سطح مكتب مخفي

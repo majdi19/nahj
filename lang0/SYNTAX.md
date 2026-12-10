@@ -30,6 +30,11 @@ aliases live in `كلمات.txt`.
   {مع، إلى، من، على، في، عند، عن}. Each prep arg is parsed at additive level (no comparisons, no و;
   use parentheses for more). Application binds tighter than arithmetic: `مضروب ن - 1` = (مضروب ن) - 1;
   write `مضروب (ن - 1)`.
+- **Comma and parentheses:** outside item contexts a comma before one more value means `مع`: `ناند صح، خطأ` (or `,`) =
+  `ناند صح مع خطأ`. Parentheses right after the name may hold the whole list: `ناند(صح، خطأ)`; every comma at their
+  level separates that call's arguments (a nested call needs its own parentheses). A parenthesised value without a comma
+  is the one first argument, as before. In `اطبع` items, lists and fields a comma still separates items, so write
+  `اطبع ناند(صح، خطأ)` there.
 - Runtime resolution of `f x ...`: (1) if x is a struct/variant value whose type has field or method
   `f` -> field read / method call (receiver x); (2) else a user function/variable `f` in scope -> call;
   (3) else builtin `f`; else X001. A bare name that holds a zero-parameter function is called.
@@ -49,7 +54,7 @@ aliases live in `كلمات.txt`.
 | `لكل NAME من A إلى B` block | ascending inclusive integer range A..B; EMPTY when A > B (never counts down) |
 | `لكل NAME من A نزولا إلى B` block | descending inclusive range A, A-1, .., B; empty when A < B (`نزولًا` with the fathatan is the same word; the formatter writes it with the fathatan; the word is reserved) |
 | `توقف` / `تابع` / `أرجع [expr]` | break / continue / return |
-| `عرّف NAME [PARAM] (PREP PARAM ['=' default])*` block | function; first PARAM optional |
+| `عرّف NAME [PARAM] (PREP PARAM ['=' default])*` block | function; first PARAM optional. `،` / `,` stands for `مع`, and the parameters may be inside parentheses: `عرّف ف(أ، ب)` |
 | `عدّل NAME PARAM (PREP PARAM ['=' default])*` block | function whose FIRST param is in-out: caller must pass a place; the final value is written back |
 | `نوع NAME له FIELD (و FIELD)*` [block of عرّف/عدّل methods] | struct type (`لها` alias) |
 | `نوع NAME إما VARIANT (أو VARIANT)*` | enum; VARIANT = `NAME [له/لها FIELD (و FIELD)*]` |
@@ -68,7 +73,8 @@ Variants: `دائرة لها نق 2`, plain variant just `أحمر`.
 2. `أو`
 3. `و` (logical AND) — **except** in item contexts (اطبع items, struct fields, list items) where `و` separates
    items. In item contexts (list literals, `اطبع` items, struct fields, dict entries) the comma `،` (or `,`) is an exact
-   synonym of the item-separating `و` (`قائمة 70، 85، 90 و 55`); never in logical contexts.
+   synonym of the item-separating `و` (`قائمة 70، 85، 90 و 55`); never in logical contexts (there, between the arguments of
+   a call, it means `مع`).
    A full stop `.` (or `۔`) outside strings, comments and numbers ends a statement like `؛` (`ليكن س = 5. اطبع س`); a trailing one is optional/ignored; `3.5` and `٣٫٥` stay decimals.
 4. `ليس` prefix
 5. comparison (non-associative), words: `يساوي`/`تساوي` (==), `لا يساوي`/`لا تساوي` (!=), `أكبر من`,

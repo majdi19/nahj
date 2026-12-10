@@ -60,7 +60,7 @@ function words(e, site, source, line) {
     const fix = typeNumber(type) ? `${src} لا يساوي 0` : type === "نص" ? `${src} لا يساوي ""` : type === "قائمة" || type === "قاموس" ? `عدد ${src} أكبر من 0` : `${src} يساوي ...`;
     const start = [...line].slice(0, site.column - 1).join("");
     const fixed = (start + fix + at.slice(src.length)).trim();
-    return ["X018", `يجب أن يكون الشرط صح أو خطأ، والقيمة هنا ${shown(value)} (نوعها ${type}).`, `لا تحوّل اللغة الأعداد والنصوص تلقائيًا إلى صح/خطأ. اكتب مقارنة واضحة مثل ${fix}`, fixed];
+    return ["X018", `يجب أن يكون الشرط صح أو خطأ، والقيمة هنا ${shown(value)} (نوعها ${type}).`, `لا يُقبل مكان صح/خطأ من القيم الأخرى إلا 1 (صح) و0 (خطأ). اكتب مقارنة واضحة مثل ${fix}`, fixed];
   }
   if (site?.code === "X019" && e.message === "runtime error") {
     const kw = site.extra === "cont" ? "تابع" : "توقف";
