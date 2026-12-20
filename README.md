@@ -70,7 +70,7 @@
 
 ## المساهمة
 
-هذا أول إصدار تجريبي عام، وأتوقع أن تظهر فيه أخطاء حين يجرّبه غيري. إن توقّف شيء أو خطرت لك فكرة، [افتح مسألة](../../issues) وأرفق السطر الذي جرّبته وما كنت تتوقعه. وأي مساعدة في أمثلة أوضح أو رسائل خطأ أدق أو توثيق أحسن مرحَّب بها.
+صياغة نهج مجمّدة منذ 0.5، فما تكتبه اليوم يبقى صحيحًا في الإصدارات القادمة. إن توقّف شيء أو خطرت لك فكرة، [افتح مسألة](../../issues) وأرفق السطر الذي جرّبته وما كنت تتوقعه. وأي مساعدة في أمثلة أوضح أو رسائل خطأ أدق أو توثيق أحسن مرحَّب بها.
 
 ## التوثيق والرخصة
 
@@ -84,7 +84,7 @@
 
 ## English
 
-**Nahj** is a programming language with Arabic keywords, together with an Arabic editor called **Midad**. Programs read the way you would say the idea aloud, and error messages are in Arabic. 0.5.0 is the current public preview.
+**Nahj** is a programming language with Arabic keywords, together with an Arabic editor called **Midad**. Programs read the way you would say the idea aloud, and error messages are in Arabic. 0.5.0 is the current release, and its syntax is frozen: programs written today keep working in later versions.
 
 - [Try it in your browser](https://majdi19.github.io/nahj/), no install needed.
 - [Download the latest release for Windows x64](../../releases/latest): an installer or a portable ZIP (open `مِداد.exe`). The installer is unsigned, so Windows SmartScreen may show a warning.
