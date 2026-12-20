@@ -39,11 +39,11 @@
 /* ───── الألوان (فاتح افتراضيًا، الداكن يتبع النظام أو الاختيار المحفوظ) ───── */
 :root {
   color-scheme: light; --hl: 7%;
-  --bg: #FCFBF8; --panel: #F3F0E9; --fg: #23262B; --muted: #6F7378;
-  --kw: #2F5FA8; --name: #8A5A00; --str: #2E7140; --num: #B0531E; --com: #767A75;
+  --bg: #FCFBF8; --panel: #F3F0E9; --fg: #23262B; --muted: #62676C;
+  --kw: #2F5FA8; --name: #8A5A00; --str: #2E7140; --num: #B0531E; --com: #666A65;
   --err: #B3372F; --ok: #2E7D4F; --acc: #1F7A68; --on-acc: #FFFFFF;
   --prt: #5C636B; --line: #DDD8CC;
-  --ar: "IBM Plex Sans Arabic"; --fs: 18px; --lh: 1.9; --cs: var(--fs);
+  --ar: "IBM Plex Sans Arabic"; --fs: 18px; --lh: 1.7; --cs: var(--fs);
 }
 /* أدوار الأسماء: بالألوان «أ» (هادئة) الأسماء المعرّفة والمكتبة بلون الاسم والمتغيرات بلون النص */
 :root { --r-def-var: var(--name); --r-def-fn: var(--name); --r-fn: var(--name); --r-var: inherit; --r-lib: var(--name); }
@@ -51,7 +51,7 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark; --hl: 10%;
     --bg: #1A1C1F; --panel: #22252A; --fg: #E4E2DC; --muted: #8E918F;
-    --kw: #82B1E6; --name: #E6CF9A; --str: #A8CC8C; --num: #E5A777; --com: #7A8087;
+    --kw: #82B1E6; --name: #E6CF9A; --str: #A8CC8C; --num: #E5A777; --com: #8A9096;
     --err: #EB8A84; --ok: #8CC79A; --acc: #45B39B; --on-acc: #0E1A17;
     --prt: #AEB4BA; --line: #30343A;
   }
@@ -59,7 +59,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark; --hl: 10%;
   --bg: #1A1C1F; --panel: #22252A; --fg: #E4E2DC; --muted: #8E918F;
-  --kw: #82B1E6; --name: #E6CF9A; --str: #A8CC8C; --num: #E5A777; --com: #7A8087;
+  --kw: #82B1E6; --name: #E6CF9A; --str: #A8CC8C; --num: #E5A777; --com: #8A9096;
   --err: #EB8A84; --ok: #8CC79A; --acc: #45B39B; --on-acc: #0E1A17;
   --prt: #AEB4BA; --line: #30343A;
 }
@@ -74,11 +74,12 @@ body { background: var(--bg); color: var(--fg); font: 400 14px/1.6 var(--ui); fo
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 
-/* ───── مقابض التمرير: 10px، بلا أسهم ───── */
+/* ───── مقابض التمرير: هادئة. إطار 10px والمقبض النحيف جوّاه بحواف مدوّرة (بلا بيج ثقيل ولا أسهم)، بلون النص بشفافية ───── */
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
-*::-webkit-scrollbar-thumb { background: var(--line); border-radius: 0; }
-*::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 55%, var(--line)); }
+*::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 17%, transparent); background-clip: padding-box; border: 3px solid transparent; border-radius: 6px; min-height: 36px; min-width: 36px; }
+*::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--fg) 34%, transparent); background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:active { background: color-mix(in srgb, var(--acc) 70%, transparent); background-clip: padding-box; }
 
 /* ───── الهيكل: عمودان (المحرر 62% يمين، الناتج 38% يسار). اللوحات بلا زوايا مدورة ولا ظلال ───── */
 body { display: flex; flex-direction: column; }
@@ -96,17 +97,20 @@ body { display: flex; flex-direction: column; }
 .bar .ghost.icon { width: 32px; padding: 0; }
 .bar button.primary, .bar button.stop { height: 30px; padding: 0 14px; margin-inline-start: 6px; }
 .menu .n-only { display: none; }
-/* الشريط: التبويبات والفراغ بياخدوا الباقي بالتساوي، فـ«تعلّم» بالنص */
-.bar > .bar-gap { flex: 1 1 0; }
+/* الشريط: التبويبات بتاخد الباقي، و«تعلّم» جنب الإعدادات */
+.bar > .bar-gap { flex: 0 0 0; }
+/* «تعلّم/أمثلة» زر حقيقي (كان نصًا عائمًا بنص الشريط فيبان عنوان)، وبجانب الإعدادات */
+.bar #btn-learn { border: 1px solid var(--line); margin-inline: 6px 4px; }
+.bar #btn-learn:hover { border-color: var(--acc); }
 .bar .ghost.outline { border: 1px solid var(--line); margin-inline-start: 4px; }
 .bar .ghost.outline:hover { border-color: var(--acc); }
 /* قوائم الشريط لازقة بحافة الشاشة: لما كانت تحت زرها كان أول حرف من الأسطر يبيّن من جنبها */
 #menu-file, #menu-gear, #menu-look { position: fixed; top: 42px; }
 #menu-file { inset-inline: 4px auto; }
 #menu-gear, #menu-look { inset-inline: auto 4px; }
-.out-head { display: flex; align-items: center; gap: 6px; flex: none; height: 30px; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.out-head { display: flex; align-items: center; gap: 6px; flex: none; height: 30px; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: 14px; } /* 14px مثل شريط الحالة والمتن */
 .out-tabs { display: flex; align-self: stretch; flex: none; gap: 2px; }
-.out-tab { padding: 0 9px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 500 13px var(--ui); cursor: pointer; }
+.out-tab { padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 500 14px var(--ui); cursor: pointer; }
 .out-tab:hover { color: var(--fg); }
 .out-tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--acc); }
 .out-tab:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
@@ -144,7 +148,7 @@ button.primary.pulse { animation: pulse-once 1.4s ease-out .5s 1; }
 /* ───── القوائم المنبثقة (الظل الوحيد بالتطبيق) ───── */
 .menuwrap { position: relative; }
 .menu { position: absolute; max-height: calc(100vh - 52px); overflow-y: auto; top: calc(100% + 6px); inset-inline-start: 0; z-index: 40; min-width: 210px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 12px rgb(0 0 0 / .18); }
-#menu-look { inset-inline-start: auto; inset-inline-end: 0; width: 280px; }
+#menu-look { width: 296px; } /* لازقة بحافة الشاشة 4px مثل قائمة الإعدادات (القاعدة فوق)، مش 0 */
 .menu .sec { margin: 6px 10px 2px; color: var(--muted); font-size: 12.5px; }
 .menu hr { margin: 6px 0; border: 0; border-top: 1px solid var(--line); }
 .menu[hidden], .panel[hidden] { display: none; }
@@ -152,17 +156,18 @@ button.primary.pulse { animation: pulse-once 1.4s ease-out .5s 1; }
 .menu button:hover { background: color-mix(in srgb, var(--fg) 9%, transparent); }
 .menu .bk { height: auto; min-height: 34px; padding-block: 4px; }
 .menu .bk span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.menu .bk small { flex: none; color: var(--muted); font-size: 12px; }
+.menu .bk small { flex: none; color: var(--muted); font-size: 13px; }
 #backups { width: 320px; }
 .menu kbd { color: var(--muted); font: 12px var(--code); direction: ltr; }
 .menu .tick { width: 14px; height: 14px; }
 .menu button.on .tick { background: var(--acc); clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%); }
 .menu .step { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 10px; }
 .menu .step .sec { margin: 0; font-size: 13px; color: var(--fg); }
-.stepper { display: inline-flex; align-items: center; gap: 6px; direction: ltr; }
-.menu .stepper button { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; font: 500 16px/1 var(--code); }
+.stepper { display: inline-flex; align-items: center; gap: 4px; direction: ltr; } /* ltr: «−  ١٨  +» متل خط الأعداد */
+.menu .stepper button { display: grid; place-items: center; justify-content: center; flex: none; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 6px; font: 500 17px/1 var(--code); }
+.menu .stepper button:not(:disabled):hover { border-color: var(--acc); }
 .menu .stepper button:disabled { opacity: .35; cursor: default; }
-.stepper output { min-width: 2.6em; text-align: center; font: 500 14px var(--code); font-variant-numeric: tabular-nums; }
+.stepper output { min-width: 3em; text-align: center; font: 500 14px var(--code); font-variant-numeric: tabular-nums; }
 
 /* ───── سطر أسفل المحرر: الرموز ورقم السطر والعمود ───── */
 .statusbar { display: flex; align-items: center; flex: none; border-top: 1px solid var(--line); background: var(--bg); }
@@ -171,10 +176,19 @@ button.primary.pulse { animation: pulse-once 1.4s ease-out .5s 1; }
 .symbols button { flex: none; }
 .symbols button { min-width: 30px; height: 25px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); font: 500 15px/1 var(--code); direction: ltr; }
 .symbols button:hover { color: var(--fg); border-color: var(--acc); }
+/* الأقواس: تُرسم معكوسة كما ستظهر بسطر عربي (القوس المفتوح على اليمين شكله «)»)، فالزر يشبه ما سيُكتب */
+.symbols button.sym-br { direction: rtl; }
+/* الفاصلة العربية والعشرية: تلميح صغير يفرّق بينهما (الرمزان متقاربان شكلًا) */
+.symbols button.sym-hint { font-size: 13px; letter-spacing: .02em; }
 
 /* ───── المحرر ───── */
+/* خطوط الإزاحة (src/indent-guides.js): حد «بداية» على أول كل وحدة إزاحة؛ الحشو العمودي بيمدّه لارتفاع السطر كله من غير ما يغيّر التخطيط */
+:is(#editor, #editor2) .cm-indent-g { border-inline-start: 1px solid color-mix(in srgb, var(--fg) 16%, transparent); margin-inline-start: -1px; padding-block: .5em; }
+:is(#editor, #editor2) .cm-ltrline .cm-indent-g { border-color: transparent; }
+:is(#editor, #editor2) .cm-indent-gap { white-space: pre; } /* مسافات الأسطر الفاضية داخل الكتلة (GapWidget): نفس عرض الإزاحة الفعلية */
 .editor { flex: 1; min-height: 0; background: var(--bg); }
-.pos { flex: none; height: 24px; display: flex; align-items: center; margin-inline-start: auto; padding: 0 14px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.statusbar { min-height: 32px; }
+.pos { flex: none; height: 32px; display: flex; align-items: center; margin-inline-start: auto; padding: 0 16px; color: color-mix(in srgb, var(--fg) 72%, var(--muted)); font: 500 14px var(--ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
 :is(#editor, #editor2) .cm-editor { height: 100%; background: var(--bg); color: var(--fg); }
 :is(#editor, #editor2) .cm-editor.cm-focused { outline: none; }
 :is(#editor, #editor2) .cm-scroller { font: 400 var(--cs)/var(--lh) var(--code); font-style: normal; overflow: auto; }
@@ -241,11 +255,12 @@ button.primary.pulse { animation: pulse-once 1.4s ease-out .5s 1; }
 :is(#editor, #editor2) .cm-lineNumbers .cm-gutterElement.cm-line-err.cm-line-soft { color: var(--muted); }
 :is(#editor, #editor2) .cm-lineNumbers .cm-gutterElement.cm-line-err.cm-line-soft::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
 /* «كيف أصلحها» (diag-view.js): تحت السطر، وبالناتج، وببطاقة الخطأ */
-.fix { margin: 2px 0 0; color: var(--fg); font: 400 13.5px/1.7 var(--ui); text-align: start; }
+.fix { margin: 2px 0 0; color: var(--fg); font: 400 14px/1.7 var(--ui); text-align: start; }
 .fix-t b { font-weight: 600; }
 .fix-ex { margin: 3px 0 2px; padding: 0 10px; border-inline-start: 2px solid var(--line); }
 .fix-line { display: block; min-height: 1.7em; font: 400 14px/1.7 var(--code); white-space: pre-wrap; unicode-bidi: isolate; }
-.err-item .fix { margin-top: 0; } /* قصير: على التليفون عنصر الخطأ كله لازم يضل بالشاشة */
+/* داخل البطاقة التباعد من gap العنصر */
+.err-item .fix { margin: 0; } /* قصير: على التليفون عنصر الخطأ كله لازم يضل بالشاشة */
 :is(#editor, #editor2) .cm-lineNumbers .cm-gutterElement.cm-line-err { color: var(--err); }
 :is(#editor, #editor2) .cm-lineNumbers .cm-gutterElement.cm-line-warn { color: var(--name); }
 /* نقطة الخطأ معلّقة بطرف الهامش، مش بجوار الرقم: غير هيك بتاخد مكان الرقم وبيطلع رقم سطر الخطأ مزاح 12px عن باقي الأرقام */
@@ -299,8 +314,10 @@ button.primary.pulse { animation: pulse-once 1.4s ease-out .5s 1; }
 .run.closed > .run-head::after { content: " · " attr(data-end); }
 .run.closed > .run-head:not([data-end])::after { content: ""; }
 .run.closed > :not(.run-head) { display: none; }
-.run-end { margin: 6px 0 2px; color: var(--muted); font: 400 13px/1.6 var(--ui); }
+.run-end { margin: 10px 0 2px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font: 500 14px/1.6 var(--ui); }
+.run-end::before { content: "✓ "; color: var(--acc); }
 .run-end.err { color: var(--err); }
+.run-end.err::before { content: "● "; color: var(--err); font-size: 10px; vertical-align: 2px; }
 .ol { white-space: pre-wrap; word-break: break-word; text-align: right; color: var(--fg); }
 .ol:empty::before { content: "\200b"; }
 .ol.empty-line, .ol.note-line { color: var(--muted); font: 400 14px/1.7 var(--ui); }
@@ -328,19 +345,33 @@ button.primary.pulse { animation: pulse-once 1.4s ease-out .5s 1; }
 .repl.busy .repl-input { opacity: .5; pointer-events: none; }
 .status.wait { color: var(--acc); }
 .status.busy { color: var(--muted); }
-#empty { padding: 16px 20px 6px; }
-.err-item { margin: 0 0 14px; padding-inline-start: 14px; border-inline-start: 3px solid var(--err); }
+#empty { padding: 28px 24px 6px; }
+/* حالة الناتج الفاضي: بطاقة هادئة بدل سطر ضائع بلوحة فاضية */
+#empty { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+#empty::before { content: ""; width: 44px; height: 44px; margin-bottom: 12px; border-radius: 50%; background: color-mix(in srgb, var(--acc) 14%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4 3l5 3-5 3z' fill='%2342b496'/%3E%3C/svg%3E") center / 18px no-repeat; }
+#empty-t { color: var(--fg); font-size: 16px; line-height: 1.7; }
+#empty .start-links { flex-direction: row; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+#empty .start-links .link { display: inline-flex; align-items: center; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; }
+#empty .start-links .link:hover { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 8%, transparent); }
+/* بطاقة الخطأ: ثلاثة مستويات بس: العنوان (الرسالة)، والمتن 14px (السطر، السبب، كيف أصلحها)، والكود 14px */
+.err-item { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; padding-inline-start: 14px; border-inline-start: 3px solid var(--err); }
 .err-item.warn { border-inline-start-color: var(--name); }
 .err-item.soft { border-inline-start-color: var(--muted); }
 .err-item.note { border-inline-start-color: var(--muted); }
 .err-title { margin: 0; font: 600 16px/1.6 var(--ui); color: var(--fg); }
-.err-where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 6px; }
+.err-item > * { margin-block: 0; }
+@media (max-width: 720px) { .err-item { gap: 1px; } .err-item .fix-ex { margin: 1px 0; } } /* التليفون: البطاقة كلها لازم تضل بالشاشة */
+.err-where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.fix-btn { padding: 2px 10px; min-height: 28px; border: 1px solid var(--acc); border-radius: 6px; background: color-mix(in srgb, var(--acc) 8%, transparent); color: var(--fg); font: 500 14px var(--code); cursor: pointer; }
+.fix-btn:hover { background: color-mix(in srgb, var(--acc) 18%, transparent); }
+.err-fixes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .link { padding: 0; border: 0; background: none; color: var(--acc); font: 500 14px var(--ui); text-decoration: underline; text-underline-offset: 3px; }
-.err-src { padding: 1px 7px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 7%, transparent); font: 400 15px/1.7 var(--code); unicode-bidi: isolate; }
-.err-help { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.err-src { padding: 1px 7px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 7%, transparent); font: 400 14px/1.7 var(--code); unicode-bidi: isolate; }
+.err-help { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
 .note-code { margin: 8px 0; padding: 6px 10px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 7%, transparent); font: 400 13.5px/1.7 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; user-select: text; }
 .empty { padding: 16px 20px; color: var(--muted); font-size: 15px; }
 .empty p { margin: 0; }
+.start-card:has(#empty-t:empty) { visibility: hidden; } /* النص بيتعبّى بعد ما نعرف: مثال البداية أو ملف فاضي (بلا وميض نص يتبدّل) */
 .empty kbd { display: inline-block; margin-top: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font: 400 12.5px var(--code); }
 .more { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 20px; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
 .more .txt { height: 24px; }
@@ -498,7 +529,7 @@ button.primary.quiet { background: transparent; color: var(--acc); }
 .ex-tw { flex: none; width: 12px; color: var(--muted); font-size: 11px; text-align: center; }
 .ex-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
 .ex-name.fn { text-align: right; } /* الملفات بحاذاة وحدة مهما كان حرف أولها */
-.ex-hint { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; unicode-bidi: plaintext; }
+.ex-hint { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; unicode-bidi: plaintext; }
 .ex-pick { margin: 8px 10px 0; border: 1px solid var(--line); height: 30px; }
 .ex-empty { margin: 8px 12px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .ex-err { margin: 8px 10px; padding: 6px 10px; border: 1px solid var(--err); border-radius: 6px; color: var(--err); font-size: 13px; }
@@ -509,15 +540,15 @@ button.primary.quiet { background: transparent; color: var(--acc); }
 .tabs-list { display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .tab { position: relative; display: flex; align-items: center; gap: 6px; flex: none; max-width: 220px; padding: 0 12px; border-inline-end: 1px solid var(--line); color: var(--muted); font-size: 13.5px; cursor: pointer; user-select: none; }
 .tab:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 5%, transparent); }
-.tab.on { background: var(--bg); color: var(--fg); }
+.tab.on { background: var(--bg); color: var(--fg); font-weight: 600; }
 .tab.on::before { content: ""; position: absolute; inset-inline: 0; top: 0; height: 2px; background: var(--acc); }
 .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-x { display: grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: 400 16px/1 var(--ui); opacity: .55; }
 .tab:hover .tab-x, .tab.on .tab-x, .tab-x:focus-visible { opacity: 1; }
 .tab-x:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); color: var(--fg); }
 .tab:focus-visible { outline-offset: -2px; }
-.tab-new { display: inline-flex; align-items: center; align-self: center; gap: 6px; flex: none; height: 28px; margin-inline: 6px; padding: 0 10px; border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--muted); font: 500 13px var(--ui); white-space: nowrap; }
-.tab-new:hover { color: var(--fg); border-color: var(--acc); background: color-mix(in srgb, var(--acc) 8%, transparent); }
+.tab-new { display: inline-flex; align-items: center; align-self: center; gap: 6px; flex: none; height: 28px; margin-inline: 6px; padding: 0 10px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); font: 500 13px var(--ui); white-space: nowrap; }
+.tab-new:hover { background: color-mix(in srgb, var(--acc) 16%, transparent); }
 .tab-new svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 /* شاشة ضيقة: ألسنة أنحف */
@@ -572,13 +603,13 @@ button.primary.quiet { background: transparent; color: var(--acc); }
   .bar button.primary, .bar button.stop { padding: 0 10px; margin-inline-start: 2px; }
   .symbols { gap: 3px; padding: 0 4px; }
   .symbols button { min-width: 27px; padding: 0 6px; }
-  .pos { padding: 0 6px; font-size: 11px; }
+  .pos { padding: 0 8px; font-size: 12.5px; }
 }
 
 /* ───── الفاصل القابل للسحب ───── */
-.divider { position: relative; background: var(--line); cursor: col-resize; touch-action: none; }
+.divider { --dc: color-mix(in srgb, var(--fg) 15%, var(--bg)); --dw: 1px; position: relative; background: linear-gradient(var(--dc), var(--dc)) center / var(--dw) 100% no-repeat; cursor: col-resize; touch-action: none; }
 .divider::after { content: ""; position: absolute; inset-block: 0; inset-inline: -4px; } /* منطقة لمس أوسع من الخط */
-.divider:hover, .divider.drag, .divider:focus-visible { background: var(--acc); outline: none; }
+.divider:hover, .divider.drag, .divider:focus-visible { --dc: var(--acc); --dw: 3px; outline: none; }
 :root[data-panel="bottom"] #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: calc(var(--split-bottom, 72) * 1%) 6px minmax(0, 1fr); min-width: 0; }
 :root[data-panel="bottom"] #app > .divider, :root[data-panel="bottom"] .col-editor, :root[data-panel="bottom"] .col-out { grid-column: 1; }
 :root[data-panel="bottom"] #app > .divider { grid-row: 2; cursor: row-resize; } :root[data-panel="bottom"] .col-editor { grid-row: 1; } :root[data-panel="bottom"] .col-out { grid-row: 3; }
@@ -586,12 +617,19 @@ button.primary.quiet { background: transparent; color: var(--acc); }
 /* الفاصل الأفقي (محرر فوق وناتج تحت): منطقة اللمس الأوسع بالارتفاع، مش بالعرض (بالعرض كانت بتطلع 4px برّا الصفحة من كل جهة) */
 @media (max-width: 720px) { .divider::after { inset-inline: 0; inset-block: -4px; } }
 :root[data-panel="bottom"] .divider::after { inset-inline: 0; inset-block: -4px; }
+:root[data-panel="bottom"] .divider { background-size: 100% var(--dw); }
+@media (max-width: 720px) { .divider { background-size: 100% var(--dw); } }
 
 /* ───── خط الحروف اللاتينية والأرقام بالكود ───── */
 :root[data-latin="plex"] { --code: var(--ar), "IBM Plex Sans Arabic", system-ui, sans-serif; }
 
 /* ───── إظهار وإخفاء الأجزاء ───── */
 :root[data-ui-symbols="off"] .symbols, :root[data-ui-status="off"] .pos { display: none; }
+/* «تلقائي»: شريط الرموز للمس والشاشات الضيقة فقط؛ على سطح المكتب لوحة المفاتيح تكفي (ويبقى بالإعدادات: ظاهر دائمًا) */
+@media (pointer: fine) and (min-width: 721px) {
+  :root[data-ui-symbols="auto"] .symbols { display: none; }
+  :root[data-ui-symbols="auto"][data-ui-status="off"] .statusbar { display: none; }
+}
 
 /* ───── وضع التركيز: المحرر وحده ───── */
 :root[data-zen="on"] #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-width: 0; }
@@ -605,7 +643,7 @@ button.primary.quiet { background: transparent; color: var(--acc); }
 
 /* ───── قائمة المظهر السريعة: أوضاع كأزرار صغيرة ───── */
 .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 2px 6px 4px; }
-.menu .chips button { display: block; height: 32px; padding: 0 4px; border: 1px solid var(--line); text-align: center; font-size: 12.5px; line-height: 1.2; justify-content: center; }
+.menu .chips button { display: flex; align-items: center; white-space: nowrap; height: 32px; padding: 0 4px; border: 1px solid var(--line); text-align: center; font-size: 12.5px; line-height: 1.2; justify-content: center; }
 .menu .chips button.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); color: var(--fg); font-weight: 600; }
 #menu-look { max-height: calc(100vh - 70px); overflow-y: auto; }
 
@@ -674,7 +712,7 @@ body:has(> .store-warn:not([hidden])) { padding-bottom: 52px; box-sizing: border
 .cm-tooltip.cm-tooltip-autocomplete.nahj-complete > ul > li[aria-selected] { background: color-mix(in srgb, var(--fg) 12%, var(--panel)); color: var(--fg); }
 .cm-tooltip.cm-tooltip-autocomplete.nahj-complete .cm-completionLabel { font-family: var(--code); font-weight: 500; }
 .cm-tooltip.cm-tooltip-autocomplete.nahj-complete .cm-completionMatchedText { text-decoration: none; }
-.cm-tooltip.cm-tooltip-autocomplete.nahj-complete .cm-completionDetail { margin: 0; font-style: normal; font-size: 12px; color: var(--muted); }
+.cm-tooltip.cm-tooltip-autocomplete.nahj-complete .cm-completionDetail { margin: 0; font-style: normal; font-size: 13px; color: var(--muted); }
 .cm-tooltip.cm-tooltip-autocomplete.nahj-complete .nc-more { flex: 1 0 100%; min-width: 0; }
 .cm-tooltip.cm-tooltip-autocomplete.nahj-complete .nc-desc { font: 400 12.5px/1.5 var(--ui); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-tooltip.cm-tooltip-autocomplete.nahj-complete .nc-ex { display: none; margin-top: 2px; padding: 2px 6px; font: 400 12.5px/1.5 var(--code); background: var(--bg); border-radius: 4px; text-align: right; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -706,7 +744,7 @@ body:has(> .store-warn:not([hidden])) { padding-bottom: 52px; box-sizing: border
 .dbg-vars table { width: 100%; border-collapse: collapse; font: 400 calc(var(--cs) - 3px)/1.7 var(--code); font-variant-numeric: tabular-nums; }
 .dbg-vars tr { border-bottom: 1px solid var(--line); }
 .dbg-vars th { width: 1%; padding: 2px 8px; text-align: right; font-weight: 500; white-space: nowrap; vertical-align: top; }
-.dbg-vars th small { margin-inline-start: 6px; color: var(--muted); font: 400 11.5px var(--ui); }
+.dbg-vars th small { margin-inline-start: 6px; color: var(--muted); font: 400 13px var(--ui); }
 .dbg-vars td { padding: 2px 12px; text-align: right; white-space: pre-wrap; word-break: break-word; }
 .dbg-vars tr.changed { background: color-mix(in srgb, var(--acc) 18%, transparent); }
 .dbg-vars tr.changed th { box-shadow: inset -3px 0 0 var(--acc); }
@@ -854,16 +892,18 @@ body:has(> .store-warn:not([hidden])) { padding-bottom: 52px; box-sizing: border
 .blk-arrow { display: block; width: 100%; text-align: center; color: var(--muted); font: 400 15px/calc(var(--cs) * var(--lh)) var(--ui); cursor: pointer; }
 .blk-arrow:hover, .blk-arrow.shut { color: var(--fg); }
 :is(#editor, #editor2) .cm-foldPlaceholder { display: inline-block; unicode-bidi: isolate; margin-inline: 8px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--muted); font: 400 12.5px/1.7 var(--code); cursor: pointer; }
-.blockmap { flex: none; display: flex; flex-direction: column; width: 132px; min-height: 0; border-inline-start: 1px solid var(--line); background: var(--bg); }
+.blockmap { flex: none; display: flex; flex-direction: column; width: 120px; min-height: 0; border-inline-start: 1px solid var(--line); background: var(--bg); }
 .blockmap[hidden], :root[data-zen="on"] .blockmap { display: none; }
 .bm-toggle { display: none; }
 .bm-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .bm-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 8px 6px; }
-.bm-item { flex: none; display: flex; align-items: center; min-height: 28px; padding: 0 8px; border: 0; border-inline-start: 4px solid var(--blk); border-radius: 4px; background: color-mix(in srgb, var(--blk) 14%, transparent); color: var(--fg); font: 400 12.5px/1.5 var(--ui); text-align: start; }
-.bm-item:hover { background: color-mix(in srgb, var(--blk) 26%, transparent); }
-.bm-item[aria-current] { background: color-mix(in srgb, var(--blk) 30%, transparent); font-weight: 600; }
-.bm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bm-legend { flex: none; display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 6px 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
+.bm-item { flex: none; display: flex; align-items: center; min-height: 28px; padding: 3px 8px; border: 0; border-inline-start: 3px solid var(--blk); border-radius: 4px; background: color-mix(in srgb, var(--blk) 7%, transparent); color: var(--fg); font: 400 13px/1.45 var(--ui); text-align: start; }
+.bm-item:hover { background: color-mix(in srgb, var(--blk) 16%, transparent); }
+.bm-item[aria-current] { background: color-mix(in srgb, var(--blk) 20%, transparent); font-weight: 600; }
+/* الاسم بيلتف لسطرين بدل ما يتقصّ بنصه (الأسماء أصلًا مقصوصة عند حد كلمة بـblocks-plan.js) */
+.bm-name { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.bm-legend[hidden] { display: none; }
+.bm-legend { flex: none; display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 6px 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .bm-key::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 4px; border-radius: 2px; background: var(--blk); }
 /* شاشة ضيقة: الخريطة زر صغير بزاوية المحرر (الجهة الفاضية من الأسطر العربية)، وبتنفتح فوقه */
 @media (max-width: 720px) {
