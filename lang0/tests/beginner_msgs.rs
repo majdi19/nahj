@@ -1,4 +1,4 @@
-//! Two beginner messages: «من» swallowing the «+» after it, and a word used to close a block; the same from the engine and
+//! Two lines beginners write: an addition after «من», and a word used to close a block; the same from the engine and
 //! from the x64 compiler's seed.
 
 use std::path::{Path, PathBuf};
@@ -45,26 +45,13 @@ fn check(name: &str, src: &str, want: &[&str], never: &[&str], x64: bool) {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-const SWALLOWED: &str = "تأخذ «من» كل ما بعدها، فدخلت «+» ضمنه. ضع ما قبل «+» بين قوسين.";
 const CLOSED: &str = "لا تُغلق الكتلة بكلمة، بل تنتهي برجوع الإزاحة. احذف هذا السطر.";
 
+/// نهج 0.1 gave «من» everything after it, so this line added a list to a text; 0.2 ends the value at the name.
 #[test]
-fn of_swallowed_the_addition() {
+fn of_no_longer_swallows_the_addition() {
     let src = "ليكن أسماء = قائمة \"رنا\" و \"ليث\"\nليكن مدن = قائمة \"حيفا\" و \"عمّان\"\nاطبع عنصر 1 من أسماء + \"|\" + عنصر 1 من مدن\n";
-    // engine only: x64 refuses this line while compiling (the outer «عنصر» gets one argument too many)
-    check("swallow", src, &["لا يمكنك جمع قائمة مع نص.", SWALLOWED, "اطبع (عنصر 1 من أسماء) + \"|\" + (عنصر 1 من مدن)"], &["من نص"], false);
-    let src = "ليكن أسماء = قائمة \"رنا\" و \"ليث\"
-ليكن س = عنصر 1 من أسماء + \"|\" + \"ب\"
-اطبع س
-";
-    both("swallow2", src, &[SWALLOWED, "ليكن س = (عنصر 1 من أسماء) + \"|\" + \"ب\""], &["من نص"]);
-}
-
-/// A part the rewrite does not understand: the explanation without an example.
-#[test]
-fn of_swallowed_no_example() {
-    let src = "ليكن أسماء = قائمة \"رنا\" و \"ليث\"\nاطبع عنصر 1 من أسماء + \"|\" + نص 2 * 3\n";
-    both("noexample", src, &[SWALLOWED], &["مثال:", "من نص"]);
+    both("swallow", src, &["رنا|حيفا"], &["خطأ"]);
 }
 
 #[test]

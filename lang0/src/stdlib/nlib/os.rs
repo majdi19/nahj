@@ -46,8 +46,8 @@ fn io_err(e: std::io::Error, p: &str) -> String {
         std::io::ErrorKind::NotFound => format!("لم يُعثر على «{p}»"),
         std::io::ErrorKind::PermissionDenied => format!("لا صلاحية للوصول إلى «{p}»"),
         std::io::ErrorKind::InvalidData => format!("«{p}» ليس نصًا بترميز UTF-8"),
-        std::io::ErrorKind::Unsupported => "غير متاح بالمتصفح".to_string(),
-        _ => format!("تعذّر الوصول إلى «{p}»: {e}"),
+        std::io::ErrorKind::Unsupported => "هذه الميزة غير متاحة عند تشغيل البرنامج في المتصفح".to_string(),
+        _ => format!("لم يستطع البرنامج الوصول إلى «{p}». السبب: {e}"),
     }
 }
 

@@ -72,6 +72,7 @@ impl<'s> Parser<'s> {
         if self.at_kw(Kw::Who) {
             return self.parse_relative(input);
         }
+        let head_at = self.pos;
         let head = self.bump();
         let name = match &head.tok {
             Tok::Ident(n) => n.clone(),
@@ -80,16 +81,19 @@ impl<'s> Parser<'s> {
         let mut end = head.span;
         let mut args = vec![Arg { name: None, value: input }];
         while let Some(k) = self.arg_word_here() {
+            self.note_taken(k, &name, head_at, &args);
             let psp = self.bump().span;
-            let v = self.with_ctx(Ctx { no_preps: true, ..self.ctx }, |p| p.parse_additive())?;
+            let at = self.pos;
+            let v = self.with_ctx(Ctx { no_preps: true, ..self.ctx }, |p| p.parse_value())?;
+            self.note_value(&v, at, k);
             end = end.to(v.span);
             args.push(Arg { name: Some(ident_at(kw_name(k), psp)), value: v });
             self.chain_guard(args.len())?;
         }
         if self.atom_start_at(0) && !self.pipe_at(0) {
             let sp = self.cur_span();
-            let d = Diagnostic::error("P031", sp, concat!("بعد «", w!(ctx.then), "» يأتي اسم الدالة فقط، والقيمة التي تسبقها معاملها الأول."))
-                .with_help(concat!("للمعاملات الأخرى استعمل حروف الجر (", w!(kw.with), "، ", w!(kw.to), "، ", w!(kw.from), "): ق ", w!(ctx.then), " اسم_الخطوة ", w!(kw.with), " 5."));
+            let d = Diagnostic::error("P031", sp, concat!("كتبت بعد «", w!(ctx.then), "» أكثر من اسم الدالة."))
+                .with_help(concat!("اكتب اسم الدالة وحده، وللقيم الأخرى استعمل حروف الجر (", w!(kw.with), "، ", w!(kw.to), "، ", w!(kw.from), "): ق ", w!(ctx.then), " اسم_الخطوة ", w!(kw.with), " 5."));
             return Err(self.error(d));
         }
         Ok(Expr { kind: ExprKind::Call { callee: Box::new(name_expr(&name, head.span)), args }, span: head.span.to(end) })
@@ -175,6 +179,7 @@ impl<'s> Parser<'s> {
     /// Like `cmp_op`, plus the canonical (formatter) text of the phrase when it is made of words
     /// whose spelling is not decided by the keyword table alone (`اكثر من` -> `أكبر من`,
     /// `أكبر من أو يساوي` -> `لا يقل عن`, `ليس أقل من` -> `لا يقل عن`).
+    #[inline(never)]
     fn cmp_phrase(&self) -> Option<(BinOp, usize, Option<String>)> {
         let word_kind = |n: usize| match self.peek_at(n) {
             Tok::Ident(w) if self.kw_at(n + 1, Kw::From) => config::comparison_word(w),
@@ -200,6 +205,8 @@ impl<'s> Parser<'s> {
                 Tok::Kw(Kw::More) if self.kw_at(2, Kw::About) => (BinOp::LtEq, 3, None),
                 _ => return None,
             },
+            // `ع ليس ضمن ق`: not a member (the same as `ليس ع ضمن ق`)
+            Tok::Kw(Kw::Not) if self.kw_at(1, Kw::Within) => (BinOp::In, 2, None),
             // `ليس أقل من` (= لا يقل عن) / `ليس أكثر من` (= لا يزيد عن)
             Tok::Kw(Kw::Not) => match word_kind(1) {
                 Some(true) => (BinOp::LtEq, 3, Some(concat!(w!(kw.no), " ", w!(kw.more), " ", w!(kw.about)).to_string())),
@@ -259,7 +266,7 @@ impl<'s> Parser<'s> {
         if self.cmp_op().is_some() {
             return Err(self.chained_comparison(left, op1_span, right));
         }
-        Ok(mk_bin(op, left, right))
+        Ok(mk_cmp(op, n, left, right))
     }
 
     /// Consume `n` tokens; the span covering them.
@@ -376,7 +383,8 @@ impl<'s> Parser<'s> {
     fn parse_fallback(&mut self) -> PResult<Expr> {
         let mut e = self.parse_app(true)?;
         let mut n = 0;
-        while self.at_kw(Kw::At) && self.ident_is(1, wn!(ctx.failure)) {
+        // داخل قيمة حرف جر لا نقرأها: تلحق بالتطبيق كله بعد انتهاء وسائطه
+        while !self.ctx.prep_arg && self.at_kw(Kw::At) && self.ident_is(1, wn!(ctx.failure)) {
             let sp = self.bump_n(2);
             let y = self.parse_signed(true)?;
             e = call_expr(FALLBACK_FN, sp, vec![e, y]);
@@ -407,6 +415,7 @@ impl<'s> Parser<'s> {
                 name != wn!(ctx.is) && !(config::comparison_word(name).is_some() && self.kw_at(n + 1, Kw::From)) && !self.pipe_at(n) && self.word_operator(n).is_none()
             }
             Tok::Int(_) | Tok::BigInt(_) | Tok::Float(_) | Tok::Str(_) | Tok::LParen => true,
+            Tok::LBracket => !self.index_at(n),
             Tok::Kw(Kw::True | Kw::False | Kw::List | Kw::Dict | Kw::Success | Kw::Fail | Kw::Try) => true,
             Tok::Kw(Kw::No) => self.ident_is(n + 1, wn!(ctx.nothing)),
             _ => false,
@@ -414,7 +423,7 @@ impl<'s> Parser<'s> {
     }
 
     /// The preposition at the cursor, if it starts a prepositional argument.
-    fn prep_here(&self) -> Option<Kw> {
+    pub(super) fn prep_here(&self) -> Option<Kw> {
         match self.peek() {
             Tok::Kw(k) if is_prep(*k) => {
                 if *k == Kw::At && self.ident_is(1, wn!(ctx.failure)) {
@@ -464,28 +473,57 @@ impl<'s> Parser<'s> {
     fn is_head(&self, allow_preps: bool) -> bool {
         let Tok::Ident(name) = self.peek() else { return false };
         // `دالة اسم` is an atom (the function itself), not an application of `دالة`
-        if has_article(name) || self.fn_value_here() {
+        if (has_article(name) && !self.article_fn(name, self.pos)) || self.fn_value_here() {
             return false;
         }
         if self.atom_start_at(1) || self.neg_arg() {
             return true;
         }
-        allow_preps
-            && matches!(self.peek_at(1), Tok::Kw(k) if is_prep(*k))
-            && !(self.kw_at(1, Kw::At) && self.ident_is(2, wn!(ctx.failure)))
+        let &Tok::Kw(k) = self.peek_at(1) else { return false };
+        // a name with the article followed by a preposition only: a call when that preposition is one of the function's own
+        // (`الفرق من أ إلى ب`); otherwise the function as a value, and the preposition belongs to the call around it
+        // (`اخدم قاموس "/" هو الرئيسية على 8080`)
+        is_prep(k)
+            && (!has_article(name) || self.slots_of(name, self.pos).is_some_and(|s| s & binding::bit(k) != 0))
+            && !(k == Kw::At && self.ident_is(2, wn!(ctx.failure)))
+            && (allow_preps || !self.ctx.closed && !self.old_rule() && self.inner_takes(name, self.pos, &[], k, 1))
+    }
+
+    /// The value of a preposition: an atom or an application, with its sign; arithmetic after it applies to the whole
+    /// application. (0.1 read a whole arithmetic expression here.)
+    #[inline(never)]
+    fn parse_value(&mut self) -> PResult<Expr> {
+        if self.old_rule() {
+            return self.parse_additive();
+        }
+        let mut starts = vec![];
+        while self.at(&Tok::Minus) {
+            starts.push(self.bump().span);
+            self.chain_guard(starts.len())?;
+        }
+        let mut e = self.parse_fallback()?;
+        for sp in starts.into_iter().rev() {
+            let span = sp.to(e.span);
+            e = mk(ExprKind::Unary { op: UnaryOp::Neg, expr: Box::new(e) }, span);
+        }
+        Ok(e)
     }
 
     /// Application (`اسم صاحب الكتاب`, `كافئ س مع 5`) or a plain atom.
     pub(super) fn parse_app(&mut self, allow_preps: bool) -> PResult<Expr> {
         let allow = allow_preps && !self.ctx.no_preps;
-        if self.is_head(allow) {
-            return self.nested(|p| p.parse_app_head(allow));
+        let at = self.pos;
+        let e = if self.is_head(allow) { self.nested(|p| p.parse_app_head(allow)) } else { self.parse_atom_rel() };
+        match &e {
+            Ok(e) if !allow => self.note_inner(e, at),
+            _ => {}
         }
-        self.parse_atom_rel()
+        e
     }
 
     fn parse_app_head(&mut self, allow: bool) -> PResult<Expr> {
         let neg = self.neg_arg();
+        let head_at = self.pos;
         let head = self.bump();
         let Tok::Ident(name) = head.tok else { return Err(Abort) };
         let callee = name_expr(&name, head.span);
@@ -493,6 +531,9 @@ impl<'s> Parser<'s> {
         let mut end = head.span;
         // `ف(أ، ب)`: the parentheses held the whole argument list
         let mut listed_call = false;
+        // the first argument was a group in parentheses: a comma after it is the caller's (the next item), not another argument
+        let mut grouped = false;
+        let first_at = self.pos;
         if neg {
             let sp = self.bump().span;
             let a = self.parse_atom()?;
@@ -501,43 +542,126 @@ impl<'s> Parser<'s> {
             let value = mk(ExprKind::Unary { op: UnaryOp::Neg, expr: Box::new(a) }, span);
             args.push(Arg { name: None, value });
         } else if self.at(&Tok::LParen) {
-            let (span, many) = self.parse_paren_args(&mut args)?;
+            let (span, many) = self.parse_paren_args(&mut args, &name)?;
             end = end.to(span);
             listed_call = many;
+            grouped = true;
+            if many {
+                self.listed_slots(&name, head_at, &mut args)?;
+            }
         } else if self.atom_start_at(0) {
             let a = self.parse_app(false)?;
             end = end.to(a.span);
             args.push(Arg { name: None, value: a });
         }
-        if allow {
-            while let Some(k) = self.arg_word_here() {
-                let psp = self.bump().span;
-                let v = self.with_ctx(Ctx { no_preps: true, ..self.ctx }, |p| p.parse_additive())?;
-                end = end.to(v.span);
-                args.push(Arg { name: Some(ident_at(kw_name(k), psp)), value: v });
-                self.chain_guard(args.len())?;
+        // an operator after the first argument: the argument may be a whole expression that a preposition of this head closes
+        if !listed_call && !args.is_empty() {
+            let first = args.pop().map(|a| a.value).unwrap_or_else(|| unreachable!());
+            let first = self.widen(first, first_at, &name, head_at, &args, None, allow);
+            end = end.to(first.span);
+            args.push(Arg { name: None, value: first });
+        }
+        loop {
+            let k = if allow {
+                let Some(k) = self.arg_word_here() else { break };
+                if grouped && self.at(&Tok::Comma) {
+                    break;
+                }
+                self.note_taken(k, &name, head_at, &args);
+                k
+            } else {
+                // an inner head takes only the empty slots of its own (`parser/binding.rs`); 0.1 gave it none
+                match self.prep_here() {
+                    Some(k) if !self.ctx.closed && !self.old_rule() && self.inner_takes(&name, head_at, &args, k, 0) => k,
+                    _ => break,
+                }
+            };
+            let psp = self.bump().span;
+            let at = self.pos;
+            let v = self.with_ctx(Ctx { no_preps: true, prep_arg: true, ..self.ctx }, |p| p.parse_value())?;
+            // 0.1 read the arithmetic after the value as part of it: nothing differs where the closed argument reads the same
+            if !self.keeps_value(&name, head_at, &args, kw_name(k), allow) {
+                self.note_value(&v, at, k);
             }
+            let v = self.widen(v, at, &name, head_at, &args, Some(kw_name(k)), allow);
+            end = end.to(v.span);
+            args.push(Arg { name: Some(ident_at(kw_name(k), psp)), value: v });
+            self.chain_guard(args.len())?;
         }
         let call = mk(ExprKind::Call { callee: Box::new(callee), args }, head.span.to(end));
-        if listed_call && self.at(&Tok::Bang) {
-            return self.parse_bangs(call);
+        if listed_call && (self.at(&Tok::Bang) || self.index_at(0)) {
+            return self.parse_postfix(call);
         }
         Ok(call)
+    }
+
+    /// An arithmetic or comparison operator at the cursor.
+    fn binop_here(&self) -> bool {
+        matches!(self.peek(), Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::SlashSlash | Tok::Percent | Tok::Caret)
+            || self.word_operator(0).is_some()
+            || self.cmp_phrase().is_some()
+    }
+
+    /// The argument `v` of the head `name` (written at the token `head_at`; `args` come before it, `own` is its preposition,
+    /// `None` for the first), which was read from the token `start` as an atom or an application and is followed by an
+    /// operator: if the whole expression of the comparison level from `start` ends at a preposition this head takes, that
+    /// expression is the argument (`أضف س * 10 إلى ق`). The last argument of a head that is a whole statement reaches to
+    /// the end of the statement (`ضع 0 في ق عند ي + 1`). Otherwise `v` stays as it was. Unknown heads never extend.
+    #[inline(never)]
+    fn widen(&mut self, v: Expr, start: usize, name: &str, head_at: usize, args: &[Arg], own: Option<&str>, outer: bool) -> Expr {
+        if self.ctx.closed || self.old_rule() || !self.binop_here() {
+            return v;
+        }
+        let whole = outer && own.is_some() && self.stmt_start == Some(head_at) && self.is_command(name);
+        if !whole && !self.prep_ahead() {
+            return v;
+        }
+        let kept = (self.pos, self.last);
+        let marks = (self.errors.len(), self.edits.len(), self.cmp_sites.len(), self.brackets.len());
+        self.pos = start;
+        let r = self.with_ctx(Ctx { no_preps: true, prep_arg: true, ..self.ctx }, |p| p.parse_cmp());
+        if let Ok(e) = r {
+            let closed = match self.prep_here() {
+                Some(k) => self.closes(name, head_at, args, own, k, outer),
+                None => false,
+            } || whole && self.at_end_of_stmt();
+            if closed {
+                return e;
+            }
+        }
+        (self.pos, self.last) = kept;
+        self.errors.truncate(marks.0);
+        self.edits.truncate(marks.1);
+        self.cmp_sites.truncate(marks.2);
+        self.brackets.truncate(marks.3);
+        v
+    }
+
+    /// 0.1 read the value of a preposition as far as the arithmetic goes: where the closed argument (or the last argument of a
+    /// whole statement) reads the same, the line does not change.
+    #[inline(never)]
+    fn keeps_value(&self, name: &str, head_at: usize, args: &[Arg], own: &str, outer: bool) -> bool {
+        self.old_rule()
+            && (self.prep_here().map_or(false, |k| self.closes(name, head_at, args, Some(own), k, outer))
+                || outer && self.stmt_start == Some(head_at) && self.at_end_of_stmt())
     }
 
     /// The parenthesised group right after a function name. Without a comma it is the one first argument, as it always was
     /// (so `ف (س) * 2` keeps its reading). With commas it is the argument list: `ف(أ، ب)` is `ف أ مع ب`.
     #[inline(never)]
-    fn parse_paren_args(&mut self, args: &mut Vec<Arg>) -> PResult<(Span, bool)> {
+    fn parse_paren_args(&mut self, args: &mut Vec<Arg>, name: &str) -> PResult<(Span, bool)> {
         let open = self.bump().span;
         self.brackets.push(('(', open));
         let inside = Ctx { listed: true, ..Ctx::default() };
         let first = self.with_ctx(inside, |p| p.parse_expr())?;
+        if matches!(self.peek(), Tok::Kw(k) if is_prep(*k)) {
+            return Err(self.prep_in_parens(name, open));
+        }
         if !self.at(&Tok::Comma) {
             let close = self.expect_close(Tok::RParen)?;
             let mut e = mk(first.kind, open.to(close));
-            if self.at(&Tok::Bang) {
-                e = self.parse_bangs(e)?;
+            if self.at(&Tok::Bang) || self.index_at(0) {
+                e = self.parse_postfix(e)?;
             }
             let mut n = 0;
             while self.at_kw(Kw::Who) {
@@ -558,6 +682,87 @@ impl<'s> Parser<'s> {
         }
         let close = self.expect_close(Tok::RParen)?;
         Ok((close, true))
+    }
+
+    /// `ف(أ مع ب)`: the arguments with prepositions are written without brackets, and the brackets hold them separated by commas.
+    #[cold]
+    #[inline(never)]
+    fn prep_in_parens(&mut self, name: &str, open: Span) -> Abort {
+        let sp = self.cur_span();
+        let mut d = Diagnostic::error("P001", sp, "كلمة الربط لا تُكتب داخل أقواس النداء، فالأقواس تضم الوسائط مفصولة بـ«،».")
+            .with_help(format!("اكتب الوسائط بحروف الجر بلا أقواس، أو افصل بينها بفاصلة داخل الأقواس مثل: {name}(1، 2)."));
+        // the line with the brackets taken off: `ف(أ مع ب)` is `ف أ مع ب`
+        if let (Some(src), Some(close)) = (self.src, self.matching_paren(open)) {
+            let ls = src[..open.start as usize].rfind('\n').map_or(0, |n| n + 1);
+            let le = src[close.end as usize..].find('\n').map_or(src.len(), |n| close.end as usize + n);
+            let fixed = format!("{} {}{}", &src[ls..open.start as usize], &src[open.end as usize..close.start as usize], &src[close.end as usize..le]);
+            if !name.is_empty() {
+                d = d.with_suggestion(fixed.trim().to_string());
+            }
+        }
+        self.error(d)
+    }
+
+    /// The `)` that closes the `(` at `open`.
+    fn matching_paren(&self, open: Span) -> Option<Span> {
+        let mut depth = 0i32;
+        for t in self.toks.iter().skip_while(|t| t.span.start < open.start) {
+            match t.tok {
+                Tok::LParen => depth += 1,
+                Tok::RParen => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(t.span);
+                    }
+                }
+                Tok::Newline | Tok::Eof => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// The commas of `ف(أ، ب، ج)` stand for «مع» (the first one after the first argument). A function with no «مع» slot takes
+    /// them one by one into its own: a single slot (`عنصر(1، ق)` is `عنصر 1 من ق`), or the slots of its header in the order it
+    /// writes them. A built-in with several of them has no order the parser knows, so the line is refused with the way to write it.
+    #[inline(never)]
+    fn listed_slots(&mut self, name: &str, head_at: usize, args: &mut [Arg]) -> PResult<()> {
+        let Some(slots) = self.slots_of(name, head_at) else { return Ok(()) };
+        if slots & bit(Kw::With) != 0 {
+            return Ok(());
+        }
+        let folded = crate::value::fold_name(name);
+        let mut preps: Vec<Kw> = vec![];
+        for (n, order) in &self.names.user_order {
+            if *n == folded {
+                for k in order {
+                    if !preps.contains(k) {
+                        preps.push(*k);
+                    }
+                }
+            }
+        }
+        if preps.is_empty() {
+            preps = [Kw::From, Kw::To, Kw::On, Kw::In, Kw::At, Kw::About].into_iter().filter(|k| slots & bit(*k) != 0).collect();
+        }
+        match preps.len() {
+            0 => Ok(()),
+            n if n == 1 || preps_known_order(&self.names, &folded) => {
+                for (i, a) in args.iter_mut().skip(1).enumerate() {
+                    if let Some(id) = &mut a.name {
+                        id.name = kw_name(preps[i.min(preps.len() - 1)]).to_string();
+                    }
+                }
+                Ok(())
+            }
+            _ => {
+                let sp = args.get(1).and_then(|a| a.name.as_ref()).map_or(self.last, |n| n.span);
+                let names: Vec<&str> = preps.iter().map(|k| kw_name(*k)).collect();
+                let d = Diagnostic::error("P001", sp, format!("«{name}» لا تأخذ «{}» بين أقواس النداء، فلكل وسيط فيها حرف جر.", kw_name(Kw::With)))
+                    .with_help(format!("اكتب كل وسيط بعد حرف الجر الخاص به بلا أقواس مثل: {name} قيمة {}. حروف الجر: {}.", names.iter().map(|n| format!("{n} قيمة")).collect::<Vec<_>>().join(" "), names.join("، ")));
+                Err(self.error(d))
+            }
+        }
     }
 
     /// The word that starts one more argument: a preposition, or a comma standing for «مع» (`ناند صح، خطأ`). Where commas
@@ -644,7 +849,7 @@ impl<'s> Parser<'s> {
 
     fn parse_rel_cond(&mut self, who: Span) -> PResult<Expr> {
         let elem = |sp: Span| name_expr(FILTER_PARAM, sp);
-        let not = if self.at_kw(Kw::Not) && self.cmp_phrase().is_none() { Some(self.bump().span) } else { None };
+        let not = if self.at_kw(Kw::Not) && (self.cmp_phrase().is_none() || self.kw_at(1, Kw::Within)) { Some(self.bump().span) } else { None };
         let body = if let Some((op, n, canon)) = self.cmp_phrase() {
             self.bump_cmp(n, canon);
             let ctx = Ctx { no_preps: false, ..self.ctx };
@@ -653,6 +858,16 @@ impl<'s> Parser<'s> {
         } else if let Tok::Ident(name) = self.peek().clone() {
             let sp = self.bump().span;
             call_expr(&name, sp, vec![elem(sp)])
+        } else if self.at(&Tok::LParen) {
+            // a function value between brackets, applied to the element: `ب التي (ن يعطي ن > 5)`
+            let f = self.parse_atom()?;
+            if !matches!(f.kind, ExprKind::Lambda { .. } | ExprKind::Name(_)) {
+                let d = Diagnostic::error("P001", f.span, concat!("كان المتوقع بعد «", w!(kw.who), "» دالة بين قوسين."))
+                    .with_help(concat!("اكتب الشرط دالة (ن ", w!(kw.gives), " ن > 5)، أو مقارنة بلا أقواس مثل ", w!(kw.who), " ", w!(kw.no), " ", wa!(kw.less), " ", w!(kw.about), " 5."));
+                return Err(self.error(d));
+            }
+            let sp = f.span;
+            Expr { kind: ExprKind::Call { callee: Box::new(f), args: vec![Arg { name: None, value: elem(sp) }] }, span: sp }
         } else {
             return Err(self.unexpected(concat!("مقارنة (", w!(kw.no), " ", wa!(kw.less), " ", w!(kw.about), " 80) أو اسم دالة بعد «", w!(kw.who), "»")));
         };
@@ -672,10 +887,123 @@ impl<'s> Parser<'s> {
     #[inline(always)]
     fn parse_atom(&mut self) -> PResult<Expr> {
         let e = self.parse_atom_inner()?;
-        if self.at(&Tok::Bang) {
-            return self.parse_bangs(e);
+        if self.at(&Tok::Bang) || self.at(&Tok::LBracket) {
+            return self.parse_postfix(e);
         }
         Ok(e)
+    }
+
+    /// Is the token `n` tokens after the cursor a `[` stuck to the value before it (`ق[1]`)? After a blank it starts a list.
+    pub(super) fn index_at(&self, n: usize) -> bool {
+        let i = self.pos + n;
+        if !matches!(self.toks.get(i).map(|t| &t.tok), Some(Tok::LBracket)) || i == 0 {
+            return false;
+        }
+        let before = &self.toks[i - 1];
+        before.span.end == self.toks[i].span.start
+            && matches!(before.tok, Tok::Ident(_) | Tok::Int(_) | Tok::BigInt(_) | Tok::Float(_) | Tok::Str(_) | Tok::RParen | Tok::RBracket | Tok::Kw(Kw::True | Kw::False))
+    }
+
+    /// The offset after the index brackets that start at the offset `n`.
+    pub(super) fn after_indexes(&self, mut n: usize) -> usize {
+        while self.index_at(n) {
+            let mut depth = 0usize;
+            loop {
+                match self.peek_at(n) {
+                    Tok::LBracket => depth += 1,
+                    Tok::RBracket => depth -= 1,
+                    Tok::Eof | Tok::Newline => return n,
+                    _ => {}
+                }
+                n += 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+        }
+        n
+    }
+
+    /// The indexes and factorials stuck behind a value, in the order written.
+    #[inline(never)]
+    fn parse_postfix(&mut self, mut e: Expr) -> PResult<Expr> {
+        let mut n = 0;
+        loop {
+            if self.at(&Tok::Bang) {
+                e = self.parse_bangs(e)?;
+            } else if self.index_at(0) {
+                let open = self.bump().span;
+                self.brackets.push(('[', open));
+                let key = self.with_ctx(Ctx::default(), |p| p.parse_expr())?;
+                let close = self.expect_close(Tok::RBracket)?;
+                let span = e.span.to(close);
+                if let Some(k) = constant_position(&key) {
+                    if k <= 0 && !self.dict_here(&e) {
+                        return Err(self.bad_position(&e, k, span));
+                    }
+                }
+                let args = vec![Arg { name: None, value: e }, Arg { name: None, value: key }];
+                e = mk(ExprKind::Call { callee: Box::new(name_expr(INDEX_FN, open)), args }, span);
+            } else {
+                return Ok(e);
+            }
+            n += 1;
+            self.chain_guard(n)?;
+        }
+    }
+
+    /// Is `e` (or what it is an element of) a name the program binds to a dictionary written out? There 0 and negatives are keys.
+    fn dict_here(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Name(n) => self.dict_names.contains(&crate::value::fold_name(&n.name)),
+            ExprKind::Call { callee, args } if args.len() == 2 && matches!(&callee.kind, ExprKind::Name(f) if f.name == INDEX_FN) => self.dict_here(&args[0].value),
+            _ => false,
+        }
+    }
+
+    /// `س[0]` / `س[-1]` with the position written out: the decision on counting (counted from 1, nothing from the end).
+    #[cold]
+    #[inline(never)]
+    fn bad_position(&mut self, object: &Expr, k: i64, whole: Span) -> Abort {
+        let name = self.text_of(object.span).map(|t| t.trim().to_string()).filter(|t| !t.is_empty() && !t.contains('\n')).unwrap_or_else(|| "س".to_string());
+        let len = concat!(w!(fn.len), " ");
+        let (message, help, fix) = if k == 0 {
+            (
+                "الموقع 0 غير موجود: العد بنهج من 1.".to_string(),
+                format!("العد بنهج من 1: الأول {name}[1]، والآخر {name}[{len}{name}]."),
+                format!("{name}[1]"),
+            )
+        } else {
+            let from_end = if k == -1 { format!("{name}[{len}{name}]") } else { format!("{name}[{len}{name} - {}]", -k - 1) };
+            (
+                format!("لا عدّ من الآخر بالسالب: الموقع {} غير صالح.", k),
+                format!("للآخر اكتب {name}[{len}{name}]، وقبله بواحد {name}[{len}{name} - 1]. المواقع من 1 إلى عدد العناصر."),
+                from_end,
+            )
+        };
+        let mut d = Diagnostic::error("P048", whole, message).with_help(help);
+        if let Some(line) = self.line_with(whole.start, whole.end, &fix) {
+            d = d.with_suggestion(line);
+        }
+        self.error(d)
+    }
+
+    /// `[a، b]`: a list written out; commas (and nothing else) separate its items.
+    #[inline(never)]
+    fn parse_bracket_list(&mut self) -> PResult<Expr> {
+        let open = self.bump().span;
+        self.brackets.push(('[', open));
+        let mut items = vec![];
+        while !self.at(&Tok::RBracket) {
+            items.push(self.with_ctx(Ctx { listed: true, ..Ctx::default() }, |p| p.parse_expr())?);
+            self.chain_guard(items.len())?;
+            if !self.at(&Tok::Comma) {
+                break;
+            }
+            self.bump();
+        }
+        let close = self.expect_close(Tok::RBracket)?;
+        Ok(mk(ExprKind::List(items), open.to(close)))
     }
 
     #[inline(never)]
@@ -737,6 +1065,7 @@ impl<'s> Parser<'s> {
                 let close = self.expect_close(Tok::RParen)?;
                 Ok(mk(inner.kind, open.to(close)))
             }
+            Tok::LBracket => self.parse_bracket_list(),
             Tok::Kw(Kw::List) => self.parse_list_literal(),
             Tok::Kw(Kw::Dict) => self.parse_dict_literal(),
             Tok::Kw(k @ (Kw::Success | Kw::Fail)) => {
@@ -761,9 +1090,7 @@ impl<'s> Parser<'s> {
                 Ok(name_expr(NONE_NAME, sp))
             }
             Tok::Kw(k @ (Kw::Await | Kw::Unsafe)) => Err(self.reserved_as_name(k)),
-            Tok::Newline | Tok::Eof | Tok::Dedent | Tok::Indent if !self.brackets.is_empty() => {
-                Err(self.bracket_err(&Tok::RParen))
-            }
+            Tok::Newline | Tok::Eof | Tok::Dedent | Tok::Indent if !self.brackets.is_empty() => Err(self.open_bracket_err()),
             _ => Err(self.unexpected("قيمة أو تعبير")),
         }
     }
@@ -792,8 +1119,9 @@ impl<'s> Parser<'s> {
             end = end.to(v.span);
             args.push(Arg { name: Some(field), value: v });
             self.chain_guard(args.len())?;
-            // `و` + (name له ...) starts a new list item, not another field
-            let next_is_item = matches!(self.peek_at(1), Tok::Ident(_)) && self.kw_at(2, Kw::Has);
+            // `و` + (name له ...) starts a new list item, not another field; so does a lone variant name (a field is a name
+            // followed by its value): `دائرة لها نق 1 و نقطة`
+            let next_is_item = matches!(self.peek_at(1), Tok::Ident(_)) && (self.kw_at(2, Kw::Has) || self.lone_variant_at(1));
             if self.at_item_sep() && !next_is_item {
                 self.bump();
                 continue;
@@ -802,6 +1130,14 @@ impl<'s> Parser<'s> {
         }
         let span = name.span.to(end);
         Ok(mk(ExprKind::Call { callee: Box::new(name_expr(&name.name, name.span)), args }, span))
+    }
+
+    /// Is the token `n` ahead the name of a declared variant with no value after it?
+    fn lone_variant_at(&self, n: usize) -> bool {
+        match self.peek_at(n) {
+            Tok::Ident(w) => !self.atom_start_at(n + 1) && !matches!(self.peek_at(n + 1), Tok::Minus) && self.names.variants.contains(&crate::value::fold_name(w)),
+            _ => false,
+        }
     }
 
     /// `و`-separated items on one line (cursor on the first item).
@@ -852,21 +1188,29 @@ impl<'s> Parser<'s> {
         Ok(out)
     }
 
-    // `قائمة a و b` / `قائمة فارغة` / vertical
+    /// Nothing follows the word `قائمة` / `قاموس` that could be an item: the end of the statement, a closing bracket, a
+    /// separator (`،` or `و`) or a preposition (`أضف قائمة إلى ق`). Alone, the word is the empty collection.
+    fn bare_collection_here(&self) -> bool {
+        self.at_end_of_stmt()
+            || self.at_item_sep()
+            || matches!(self.peek(), Tok::RParen | Tok::RBracket | Tok::RBrace)
+            || matches!(self.peek(), Tok::Kw(k) if is_prep(*k))
+    }
+
+    // `قائمة a و b` / `قائمة فارغة` / `قائمة` alone (empty) / vertical
     fn parse_list_literal(&mut self) -> PResult<Expr> {
         let start = self.bump().span;
         let items = if self.ident_is(0, wn!(ctx.empty)) || self.ident_is(0, wa!(ctx.empty)) {
             self.bump();
             vec![]
-        } else if self.at(&Tok::Newline) {
-            if self.peek_at(1) != &Tok::Indent {
-                return Err(self.empty_list_hint());
-            }
+        } else if self.at(&Tok::Newline) && self.peek_at(1) == &Tok::Indent {
             self.with_ctx(Ctx { item: true, ..Ctx::default() }, |p| {
                 p.parse_vertical("القائمة", |p, out| p.parse_item_line(out))
             })?
-        } else if self.at_end_of_stmt() {
-            return Err(self.empty_list_hint());
+        } else if self.bare_collection_here() {
+            // the formatter writes the full form
+            self.edits.push((start, concat!(w!(kw.list), " ", w!(ctx.empty)).to_string()));
+            vec![]
         } else {
             let mut v = vec![];
             self.parse_item_line(&mut v)?;
@@ -876,32 +1220,19 @@ impl<'s> Parser<'s> {
         Ok(mk(ExprKind::List(items), span))
     }
 
-    #[cold]
-    #[inline(never)]
-    fn empty_list_hint(&mut self) -> Abort {
-        let sp = self.last;
-        self.error(
-            Diagnostic::error("P001", sp, concat!("كلمة «", w!(kw.list), "» وحدها لا تكفي. أين العناصر؟"))
-                .with_help(concat!("اكتب العناصر بعدها مفصولة بـ «", w!(kw.and), "» (", w!(kw.list), " 1 ", w!(kw.and), " 2 ", w!(kw.and), " 3)، أو اكتب كل عنصر في سطر مزاح تحتها. للقائمة الفارغة اكتب «", w!(kw.list), " ", w!(ctx.empty), "»."))
-                .with_suggestion(concat!(w!(kw.list), " ", w!(ctx.empty))),
-        )
-    }
-
-    // `قاموس k هو v و ...` / `قاموس فارغ` / vertical
+    // `قاموس k هو v و ...` / `قاموس فارغ` / `قاموس` alone (empty) / vertical
     fn parse_dict_literal(&mut self) -> PResult<Expr> {
         let start = self.bump().span;
         let items = if self.ident_is(0, wa!(ctx.empty)) || self.ident_is(0, wn!(ctx.empty)) {
             self.bump();
             vec![]
-        } else if self.at(&Tok::Newline) {
-            if self.peek_at(1) != &Tok::Indent {
-                return Err(self.empty_dict_hint());
-            }
+        } else if self.at(&Tok::Newline) && self.peek_at(1) == &Tok::Indent {
             self.with_ctx(Ctx { item: true, ..Ctx::default() }, |p| {
                 p.parse_vertical("القاموس", |p, out| p.parse_pair_line(out))
             })?
-        } else if self.at_end_of_stmt() {
-            return Err(self.empty_dict_hint());
+        } else if self.bare_collection_here() {
+            self.edits.push((start, concat!(w!(kw.dict), " ", wa!(ctx.empty)).to_string()));
+            vec![]
         } else {
             let mut v = vec![];
             self.parse_pair_line(&mut v)?;
@@ -929,17 +1260,6 @@ impl<'s> Parser<'s> {
         }
     }
 
-    #[cold]
-    #[inline(never)]
-    fn empty_dict_hint(&mut self) -> Abort {
-        let sp = self.last;
-        self.error(
-            Diagnostic::error("P001", sp, concat!("كلمة «", w!(kw.dict), "» وحدها لا تكفي. أين الأزواج؟"))
-                .with_help(concat!("اكتب الأزواج بعدها (", w!(kw.dict), " \"أ\" ", w!(ctx.is), " 1 ", w!(kw.and), " \"ب\" ", w!(ctx.is), " 2)، أو اكتب كل زوج في سطر مزاح تحتها. للقاموس الفارغ اكتب «", w!(kw.dict), " ", wa!(ctx.empty), "»."))
-                .with_suggestion(concat!(w!(kw.dict), " ", wa!(ctx.empty))),
-        )
-    }
-
     // ----- strings ----------------------------------------------------------------
 
     fn parse_string(&mut self, pieces: Vec<StrPiece>, span: Span) -> PResult<Expr> {
@@ -960,13 +1280,18 @@ impl<'s> Parser<'s> {
                     };
                     super::math_words::read_numbers(&mut toks, &self.math.own, &mut self.errors);
                     super::apply_aliases(&mut toks, &self.aliases);
+                    super::fold::apply(&mut toks, &self.canon);
                     let mut sub = Parser::new(toks, self.file, self.src);
+                    sub.canon = self.canon.clone();
                     sub.aliases = self.aliases.clone();
                     sub.bang_is_word = self.bang_is_word;
                     sub.live = self.live;
                     sub.fns = self.fns.clone();
                     sub.article_defs = self.article_defs.clone();
+                    sub.open_names = self.open_names.clone();
                     sub.shadowed = self.shadowed.clone();
+                    sub.names = self.names.clone();
+                    sub.upgrade = self.upgrade.as_ref().filter(|_| super::upgrade::DETECT).map(|_| Default::default());
                     sub.pipe_off = self.pipe_off;
                     sub.math = self.math.clone();
                     let mut result = sub.parse_expr();
@@ -976,6 +1301,9 @@ impl<'s> Parser<'s> {
                         result = Err(Abort);
                     }
                     self.errors.append(&mut sub.errors);
+                    if let (Some(all), Some(part)) = (&mut self.upgrade, sub.upgrade) {
+                        all.found.extend(part.found);
+                    }
                     match result {
                         Ok(e) => parts.push(StrPart::Expr(e)),
                         Err(Abort) => return Err(Abort),
@@ -1096,4 +1424,33 @@ impl<'s> Parser<'s> {
             _ => Err(self.unexpected("اسم للقيمة داخل الحالة")),
         }
     }
+}
+
+/// Does a `عرّف` of the file write the slots of `name` (folded) in an order? (a built-in has no such order)
+fn preps_known_order(names: &super::binding::Names, folded: &str) -> bool {
+    names.user_order.iter().any(|(n, o)| n == folded && !o.is_empty())
+}
+
+/// The position of an element written as a number (`0`, `3`, `-2`).
+fn constant_position(key: &Expr) -> Option<i64> {
+    match &key.kind {
+        ExprKind::Int(n) => Some(*n),
+        ExprKind::Unary { op: UnaryOp::Neg, expr } => match &expr.kind {
+            ExprKind::Int(n) => Some(-*n),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A comparison; `ع ليس ضمن ق` (membership written with two words) is the negation of the membership. Apart so the frame of
+/// `parse_cmp` (on the recursion of a deep program) stays small.
+#[inline(never)]
+fn mk_cmp(op: BinOp, words: usize, left: Expr, right: Expr) -> Expr {
+    let e = mk_bin(op, left, right);
+    if op != BinOp::In || words != 2 {
+        return e;
+    }
+    let span = e.span;
+    mk(ExprKind::Unary { op: UnaryOp::Not, expr: Box::new(e) }, span)
 }

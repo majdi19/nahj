@@ -451,6 +451,9 @@ impl Infer {
         if name == FALLBACK_FN {
             return self.fresh(Shape::Unknown);
         }
+        if name == crate::parser::INDEX_FN {
+            return self.container(first);
+        }
         if is(name, w!(fn.len)) || is(name, w!(fn.count)) {
             self.container(first);
             return self.fresh(Shape::Int);
@@ -464,6 +467,14 @@ impl Infer {
         }
         if is(name, w!(fn.first)) || is(name, w!(fn.last)) {
             return self.container(first);
+        }
+        if is(name, w!(fn.slice)) {
+            for k in [w!(kw.from), w!(kw.to)] {
+                if let Some(c) = prep(k) {
+                    self.want(c, Shape::Int);
+                }
+            }
+            return first;
         }
         if is(name, w!(fn.sum)) || is(name, w!(fn.avg)) {
             let i = self.fresh(Shape::Int);
@@ -521,7 +532,7 @@ impl Infer {
             }
             return self.fresh(Shape::Unknown);
         }
-        if is(name, w!(fn.put)) {
+        if is(name, w!(fn.put)) || name == crate::parser::PUT_HIDDEN {
             return self.fresh(Shape::Unknown);
         }
         if is(name, w!(fn.join)) {
@@ -540,7 +551,7 @@ impl Infer {
             let t = self.fresh(Shape::Text);
             return self.list_of(t);
         }
-        if [w!(fn.trim), w!(fn.replace), w!(fn.starts), w!(fn.ends)].iter().any(|w| is(name, w)) {
+        if [w!(fn.trim), w!(fn.replace), w!(fn.starts), w!(fn.ends), w!(fn.upper), w!(fn.lower)].iter().any(|w| is(name, w)) {
             for &t in &ts {
                 self.want(t, Shape::Text);
             }

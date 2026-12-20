@@ -7,7 +7,7 @@
 [English](#english)
 
 <p align="center">
-  <img src=".github/midad.png" alt="محرّر مِداد وفيه برنامج فاتورة بنهج وناتجه" width="820">
+  <img src=".github/midad.png" alt="محرّر مِداد وفيه برنامج فاتورة مكتبة بنهج وناتجه" width="820">
 </p>
 
 يمكنك تجربة اللغة مباشرة [من المتصفح](https://majdi19.github.io/nahj/) دون تنزيل شيء. وإن أردت النسخة المكتبية فهي في [صفحة أحدث إصدار](../../releases/latest) لويندوز. للبداية دليلان: [دليل البداية](دليل/دليل-البداية.pdf) و[دليل المكتبات](دليل/دليل-مكتبات-نهج.pdf).
@@ -38,15 +38,21 @@
   مثال: إذا العلامة لا تقل عن 60
 ```
 
-وهذا ما يظهر في مِداد للبرنامج نفسه:
+وفي مِداد يظهر الخطأ في بطاقة مرتبة: الرسالة، ثم السطر، ثم زر «هل تقصد» الذي يصلح الاسم بنقرة، ثم طريقة الإصلاح:
 
 <p align="center">
-  <img src=".github/midad-error.png" alt="مِداد يعرض رسالة الخطأ بالعربية ويقترح كلمة «العلامة»" width="820">
+  <img src=".github/midad-error.png" alt="مِداد يعرض رسالة الخطأ بالعربية ويقترح الاسم «سعر_الدفتر»" width="820">
 </p>
 
 ## ما في هذا الإصدار
 
-مِداد محرّر تكتب فيه وتشغّل البرنامج بضغطة، ويعمل على ويندوز وفي المتصفح. وفي اللغة حزم للنصوص والجداول والحساب والرسم، ولكل حزمة مثال. والرسم يسمح بفتح نافذة وتحريك شكل فيها في بضعة أسطر، كما في مثال الكرة:
+مِداد محرّر تكتب فيه وتشغّل البرنامج بضغطة، ويعمل على ويندوز وفي المتصفح، ومعه أمثلة جاهزة تفتحها من زر «أمثلة»:
+
+<p align="center">
+  <img src=".github/midad-examples.png" alt="لوحة الأمثلة في مِداد بجانب برنامج الفاتورة" width="820">
+</p>
+
+وفي اللغة 17 حزمة للنصوص والجداول والترتيب والمجموعات والحساب والرسم، ولكل حزمة مثال. والرسم يسمح بفتح نافذة وتحريك شكل فيها في بضعة أسطر، كما في مثال الكرة:
 
 <p align="center">
   <img src=".github/midad-ball.png" alt="مِداد يشغّل مثال الكرة المتحركة في نافذة رسم" width="820">
@@ -58,9 +64,9 @@
 
 ## التنزيل على ويندوز
 
-من [صفحة أحدث إصدار](../../releases/latest) نزّل المثبّت `nahj-0.1.1-setup.exe`، أو النسخة المحمولة `nahj-0.1.1.zip` وافتح منها `مِداد.exe`. بعد التثبيت يفتح أي ملف `.nahj` في مِداد بنقرة مزدوجة.
+من [صفحة أحدث إصدار](../../releases/latest) نزّل المثبّت `nahj-0.5.0-setup.exe`، أو النسخة المحمولة `nahj-0.5.0.zip` وافتح منها `مِداد.exe`. بعد التثبيت يفتح أي ملف `.nahj` في مِداد بنقرة مزدوجة.
 
-المثبّت غير موقّع رقميًا بعد، فقد يعرض ويندوز تنبيه «ويندوز حمى جهازك». اضغط «مزيد من المعلومات» ثم «تشغيل على أي حال». وبصمات SHA-256 للملفات مذكورة في صفحة الإصدار.
+المثبّت غير موقّع رقميًا بعد، فقد يعرض ويندوز تنبيه «ويندوز حمى جهازك». اضغط «مزيد من المعلومات» ثم «تشغيل على أي حال». وبصمات SHA-256 للملفات في `SHA256SUMS.txt` بصفحة الإصدار. وعلى الأجهزة التي فُعّل فيها التحكم الذكي بالتطبيقات (Smart App Control) يمنع ويندوز الملفات غير الموقّعة كليًا، فجرّب نهج من المتصفح على هذه الأجهزة.
 
 ## المساهمة
 
@@ -78,7 +84,7 @@
 
 ## English
 
-**Nahj** is a programming language with Arabic keywords, together with an Arabic editor called **Midad**. Programs read the way you would say the idea aloud, and error messages are in Arabic. 0.1.1 is the current public preview.
+**Nahj** is a programming language with Arabic keywords, together with an Arabic editor called **Midad**. Programs read the way you would say the idea aloud, and error messages are in Arabic. 0.5.0 is the current public preview.
 
 - [Try it in your browser](https://majdi19.github.io/nahj/), no install needed.
 - [Download the latest release for Windows x64](../../releases/latest): an installer or a portable ZIP (open `مِداد.exe`). The installer is unsigned, so Windows SmartScreen may show a warning.

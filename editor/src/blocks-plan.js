@@ -37,7 +37,14 @@ export function createPlanner({ key, drawNames }) {
   }
 
   const title = (text) => text.replace(/^[\s\-#=*·—]+/, '').replace(/[\s\-#=*·—.:،]+$/, '');
-  const short = (text, n = 28) => (text.length > n ? text.slice(0, n - 1).trimEnd() + '…' : text);
+  // اسم قصير بحد كلمة كاملة (ما بنقصّ كلمة من نصها): الباقي بيصير «…»
+  const short = (text, n = 28) => {
+    if (text.length <= n) return text;
+    const cut = text.slice(0, n + 1), sp = cut.lastIndexOf(' ');
+    return (sp >= n * 0.5 ? cut.slice(0, sp) : text.slice(0, n - 1)).replace(/[\s،,:؛\-]+$/, '') + '…';
+  };
+  // سطر أمر بلا تعليق فوقه: اسم يدل على شغله («ليكن علامات = قائمة …» بتصير «ليكن علامات»)
+  const headline = (text) => title(text.split(/\s=\s/)[0].replace(/["«»]/g, ''));
 
   /**
    * texts: أسطر الملف. lines: تحليل كل سطر (analyzeLine) بنفس الترتيب. defs: أسماء الملف المعرّفة.
@@ -97,7 +104,7 @@ export function createPlanner({ key, drawNames }) {
       else {
         const first = texts[b.start - 1].trim();
         const named = info(texts[b.start - 1], lines[b.start - 1]).comment ? title(first) : '';
-        b.name = short(named || (plain === 1 ? 'البرنامج' : title(texts.slice(b.start - 1, b.end).find((t, j) => !info(t, lines[b.start - 1 + j]).comment && t.trim())?.trim() || first)));
+        b.name = short(named || (plain === 1 ? 'البرنامج' : headline(texts.slice(b.start - 1, b.end).find((t, j) => !info(t, lines[b.start - 1 + j]).comment && t.trim())?.trim() || first)));
       }
     }
     return {

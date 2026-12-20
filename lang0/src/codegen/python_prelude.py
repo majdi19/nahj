@@ -261,7 +261,8 @@ def _nahj_floor(q):
 def _nahj_mod(x, y):
     if isinstance(x, int) and isinstance(y, int):
         return x % y
-    return x - y * _nahj_floor(x / y)
+    # باقٍ عشري دقيق (fmod مع تصحيح الإشارة): هذا ما يفعله «%» في بايثون
+    return x % y
 
 
 def _nahj_floordiv(x, y):
@@ -321,9 +322,15 @@ def _nahj_float_of(x):
 
 #@pos
 def _nahj_pos(n):
-    if n == 0:
-        raise IndexError("الموقع 0 خارج الحدود")
-    return n - 1 if n > 0 else n
+    if n < 1:
+        raise IndexError("الموقع %d خارج الحدود: العد بنهج من 1" % n)
+    return n - 1
+
+#@at | pos seq
+def _nahj_at(c, k):
+    if isinstance(c, dict):
+        return c[k]
+    return _nahj_seq(c)[_nahj_pos(k)]
 
 #@put | pos
 def _nahj_put(c, k, v):
@@ -484,6 +491,28 @@ def _nahj_ord(s):
     if not isinstance(s, str) or len(s) != 1:
         raise ValueError("المطلوب حرف واحد (رمز يونيكود واحد)")
     return ord(s)
+
+#@slice | seq
+def _nahj_slice(c, a, b):
+    s = _nahj_seq(c)
+    if isinstance(a, bool) or isinstance(b, bool) or not isinstance(a, int) or not isinstance(b, int):
+        raise TypeError("موقع المدى لازم يكون رقمًا صحيحًا")
+    if a < 1 or b < a - 1 or b > len(s):
+        raise IndexError("المدى من %d إلى %d خارج الحدود (عدد العناصر %d): العد بنهج من 1 والمدى شامل الطرفين" % (a, b, len(s)))
+    r = s[a - 1:b]
+    return "".join(r) if isinstance(c, str) else r
+
+#@upper
+def _nahj_upper(s):
+    if not isinstance(s, str):
+        raise TypeError("المطلوب نص")
+    return s.translate(str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+
+#@lower
+def _nahj_lower(s):
+    if not isinstance(s, str):
+        raise TypeError("المطلوب نص")
+    return s.translate(str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"))
 
 #@chr
 def _nahj_chr(n):

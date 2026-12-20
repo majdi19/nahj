@@ -312,7 +312,9 @@ export async function trace(load, src, limits = LIMITS, now = () => Date.now()) 
   if (d) {
     const line = d.line ? p.lineMap[d.line - 1] : last?.line;
     if (!line) return { fail: 'plan' }; // الخطأ بسطر من إضافتنا: السجل مش موثوق
-    error = { line, message: d.message };
+    // أرقام السطور داخل الرسالة («...الكتلة التي في السطر 3») بنسخة التتبّع: ترجع لسطور برنامج المستخدم
+    const message = d.message.replace(/السطر (\d+)/g, (m, n) => (p.lineMap[n - 1] ? `السطر ${p.lineMap[n - 1]}` : m));
+    error = { line, message };
     // آخر خطوة هي سطر الخطأ. سطر ما إله خطوة هلأ (شرط حلقة بيتكرر): خطوة زيادة بآخر قيم مسجّلة لنفس الدالة
     if (last && line >= last.line && line <= last.end) last.out = t.out.length;
     else {

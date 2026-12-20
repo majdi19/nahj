@@ -8,7 +8,7 @@ kw.modify        | عدّل    |
 kw.return        | أرجع    | ارجع
 kw.if           | إذا     | اذا               | | | | متى+كان
 kw.else          | وإلا    | والا
-kw.while         | طالما   |
+kw.while         | طالما   |                   | | | بينما=طالما
 kw.repeat        | كرر     |
 kw.times         | مرات    |                   | | مرة
 kw.for           | لكل     |
@@ -142,6 +142,9 @@ fn.succeeded     | نجح     |
 fn.type_of       | نوع_القيمة |
 fn.ord           | رقم_الحرف |
 fn.chr           | حرف_الرقم |
+fn.upper         | كبّر |
+fn.lower         | صغّر |
+fn.slice         | جزء |
 fn.sqrt          | جذر     |
 mod.files        | ملفات   |
 mod.math         | رياضيات |

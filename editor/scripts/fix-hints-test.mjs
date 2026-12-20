@@ -23,10 +23,12 @@ check('no colloquial words in the hints', entries.every((e) => !SLANG.test(e.tex
 
 const LET = W('kw.let'), AND = W('kw.and'), SAY = W('kw.say'), IF = W('kw.if'), LIST = W('kw.list');
 const first = (src) => diags(src).find((d) => d.severity !== 'warning');
-for (const src of [`${LET} احمد`, LET, `${LET} احمد =`, `${SAY} "مرحبا`, `${SAY} (1 +`, `${SAY} 1 +`, IF, `${IF} س > 1`, `${LET} ق = ${LIST}`, `${LET} ق = ${LIST} 1 ${AND}`]) {
+for (const src of [`${LET} احمد`, LET, `${LET} احمد =`, `${SAY} "مرحبا`, `${SAY} (1 +`, `${SAY} 1 +`, IF, `${IF} س > 1`, `${LET} ق = ${LIST} 1 ${AND}`]) {
   const d = first(src);
   check(`unfinished line is a soft hint: ${JSON.stringify(src)}`, !!d && isIncomplete(d), JSON.stringify(d));
 }
+// «قائمة» وحدها قائمة فاضية (قرار 11، ن2): سطر كامل، لا خطأ ولا تلميح
+check(`a bare list is the empty list, not an unfinished line: ${JSON.stringify(`${LET} ق = ${LIST}`)}`, !first(`${LET} ق = ${LIST}`), JSON.stringify(first(`${LET} ق = ${LIST}`)));
 for (const src of [`${LET} احمد ${AND} اسعد`, `${LET} 5 = 2`, `${SAY} 1 )`, `${LET} س ${AND} ب = 1، 2`]) {
   const d = first(src);
   check(`a real mistake stays an error: ${JSON.stringify(src)}`, !!d && !isIncomplete(d), JSON.stringify(d));

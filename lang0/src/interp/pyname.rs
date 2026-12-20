@@ -68,7 +68,7 @@ impl<'a> Interp<'a> {
         if msg == crate::stdlib::nlib::OVERFLOW_MSG {
             return crate::interp::overflow_diag(span);
         }
-        Diagnostic::error("X026", span, format!("«{name}» من «{lib}»: {msg}."))
+        Diagnostic::error("X026", span, format!("«{name}» من «{lib}»: {}.", msg.trim_end_matches('.')))
             .with_help(format!("افحص القيم التي مرّرتها إلى «{name}»."))
     }
 

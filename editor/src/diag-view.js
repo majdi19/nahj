@@ -69,7 +69,7 @@ class TitleWidget extends WidgetType {
     const d = el('div', this.kind === 'err' ? 'cm-errtitle' : `cm-errtitle cm-${this.kind}title`);
     d.dir = 'rtl';
     d.append(el('div', 'cm-errmsg', this.text));
-    if (this.hint) d.append(fixNode(this.hint));
+    if (this.hint && this.kind === 'soft') d.append(fixNode(this.hint)); // «ناقص مش غلط»: الإرشاد تحت السطر. بالأخطاء الحقيقية الشرح الكامل ببطاقة الناتج (ما نكرره هون)
     return d;
   }
   ignoreEvent() { return true; }

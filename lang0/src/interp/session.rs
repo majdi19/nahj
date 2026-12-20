@@ -102,6 +102,6 @@ pub fn exec_session(st: &mut SessionState, prog: &Program, sm: &mut SourceMap, f
     if let Some(r) = big_stack::run("lang0-session", &work) {
         return r;
     }
-    Err(Diagnostic::error("X000", Span::new(file, 0, 0), "حدث عطل داخلي في المفسّر وتعذّر المتابعة.")
-        .with_help("العطل في المفسّر. حاول تبسيط البرنامج وأبلغنا عنه."))
+    Err(Diagnostic::error("X000", Span::new(file, 0, 0), "حدث عطل داخل «نهج» نفسه، وهذا ليس خطأ في برنامجك.")
+        .with_help("أبلغ عن المشكلة وأرسل معها برنامجك."))
 }

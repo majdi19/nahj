@@ -103,13 +103,16 @@ fn usage() -> String {
   {bin} --صدى <ملف.{ext}>             «{fn_ask}» تطبع الجواب بعد السؤال (تظهر المحادثة)
   {bin} --ذاكرة 64م <ملف.{ext}>        حد الذاكرة (ك/م/ج) يوقف البرنامج بخطأ X029 عند تجاوزه
   {bin} --تقرير <ملف.{ext}>            بعد التشغيل: أعلى ذاكرة، الذاكرة المتبقية، الزمن، المحرك (على stderr)
+  {bin} {fast} <ملف.{ext}>            مسار سريع اختياري: يترجم إلى رست ثم ينفّذ (يحتاج rustc، ويرجع للمحرك العادي إن تعذّر؛ {explain} يشرح السبب)
   {bin} حوّل <ملف.{ext}> --إلى بايثون [--مسابقة] [--صارم]   حوّل إلى بايثون 3.10+ (convert --to python)  [أداة]
   {bin} نسّق <ملف.{ext}> [--فحص] [--أسلوب مختصر|مسرود]   وحّد تنسيق الملف (يعيد كتابة الملف. يطبع --فحص دون كتابة. يغيّر --أسلوب الصياغة إلى المختصر أو المسرود)  [أداة]
+  {bin} نسّق <ملف.{ext}> --ترقية   لملف كُتب لنهج 0.1: أضف الأقواس التي تحفظ معناه في نهج 0.2  [أداة]
   {bin} أردوينو <ملف.{ext}> --لوحة إسب32   ولّد مشروع PlatformIO  [أداة]\n  {bin} جلسة                  جلسة تفاعلية (REPL): اكتب تعبيرًا لترى قيمته
   {bin} نسخة                  اعرض رقم النسخة\n\n[أداة] تتطلب بناءً بميزة tools (أو نسخة المحرر الكاملة).\n",
         name = config::LANG_NAME_AR,
         ver = config::VERSION,
         bin = config::LANG_NAME_LATIN,
+        fast = config::FAST_FLAGS[0], explain = config::FAST_EXPLAIN_FLAGS[0],
         ext = config::FILE_EXT, ctx_requires = lang0::w!(ctx.requires), ctx_ensures = lang0::w!(ctx.ensures), kw_const = lang0::w!(kw.const), ctx_loop = lang0::w!(ctx.loop), fn_ask = lang0::w!(fn.ask))
 }
 
@@ -135,7 +138,7 @@ fn load(path: &str) -> Result<(SourceMap, FileId), String> {
     let text = std::fs::read_to_string(path).map_err(|e| {
         let why = match e.kind() {
             std::io::ErrorKind::NotFound => "الملف غير موجود.".to_string(),
-            std::io::ErrorKind::PermissionDenied => "لا يمكن الوصول إليه (أو أنه مجلد).".to_string(),
+            std::io::ErrorKind::PermissionDenied => "لا تملك صلاحية فتح الملف، أو أن المسار مجلد وليس ملفًا.".to_string(),
             std::io::ErrorKind::InvalidData => {
                 "الترميز ليس UTF-8. أعد الحفظ بترميز UTF-8 (في المفكرة، ملف ← حفظ باسم ← الترميز: UTF-8).".to_string()
             }
@@ -205,7 +208,7 @@ fn arduino_cmd(mut args: Vec<String>) -> ExitCode {
     let stem = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "برنامج".into());
     let dir = std::path::PathBuf::from(out_dir.unwrap_or_else(|| format!("أردوينو-{stem}-{}", board.name)));
     if let Err(e) = ard::write_project(&dir, board, &cpp) {
-        eprintln!("تعذّرت كتابة المشروع في «{}»: {e}", dir.display());
+        eprintln!("تعذّرت كتابة الملفات في «{}»: {e}", dir.display());
         return ExitCode::from(1);
     }
     println!("كتبت مشروع PlatformIO ({}) بـ «{}»", board.pio_board, dir.display());
@@ -295,6 +298,8 @@ fn convert_cmd(mut args: Vec<String>) -> ExitCode {
 /// `lang0 نسّق ملف.l0 [--فحص]`: rewrite the file in its canonical form (`--فحص`: print instead of writing).
 fn fmt_cmd(mut args: Vec<String>) -> ExitCode {
     let dry = take_flag(&mut args, &["--فحص", "--stdout", "--check"]).is_some();
+    // `--ترقية`: only the parentheses the 0.2 binding rule needs (it takes no value: the file may follow it)
+    let upgrade = args.iter().position(|a| matches!(a.as_str(), "--ترقية" | "--upgrade")).map(|i| args.remove(i)).is_some();
     // `--أسلوب عادي|نحوي`: the optional grammar pieces to and from the ordinary code they stand for
     let mut grammar = None;
     let style = match take_flag(&mut args, &["--أسلوب", "--style"]) {
@@ -327,6 +332,7 @@ fn fmt_cmd(mut args: Vec<String>) -> ExitCode {
     };
     let old = sm.get(id).text.clone();
     let formatted = match grammar {
+        _ if upgrade => lang0::fmt::upgrade(&old),
         Some(g) => lang0::nahw_fmt::convert(&old, g),
         None => lang0::fmt::format_with(&old, style),
     };
@@ -337,12 +343,12 @@ fn fmt_cmd(mut args: Vec<String>) -> ExitCode {
         }
         Ok(new) => {
             if new == old {
-                println!("الملف منسّق أصلًا.");
+                println!("{}", if upgrade { "لا يحتاج الملف إلى ترقية." } else { "الملف منسّق أصلًا." });
                 return ExitCode::SUCCESS;
             }
             match std::fs::write(&path, new) {
                 Ok(()) => {
-                    println!("نسّقت «{path}».");
+                    println!("{} «{path}».", if upgrade { "رقّيت" } else { "نسّقت" });
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
@@ -668,10 +674,30 @@ fn nahw_flag(list: &str) {
             _ if p == lang0::wn!(ctx.is) => on.huwa = true,
             _ if p == lang0::wn!(ctx.after_op) => on.baad = true,
             _ if p == lang0::wn!(ctx.live) => on.hayy = true,
-            _ => eprintln!("القطعة «{part}» غير معروفة."),
+            _ => eprintln!("لا توجد قطعة باسم «{part}»."),
         }
     }
     config::set_nahw_for_run(on);
+}
+
+/// Writes everything but its first `skip` bytes (what the fast path already printed before the engine took the program over).
+struct SkipWriter<'a> {
+    skip: usize,
+    inner: &'a mut dyn Write,
+}
+
+impl Write for SkipWriter<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let k = self.skip.min(buf.len());
+        self.skip -= k;
+        if k < buf.len() {
+            self.inner.write_all(&buf[k..])?;
+        }
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
 }
 
 fn main() -> ExitCode {
@@ -692,7 +718,7 @@ fn main() -> ExitCode {
         options = list.replace('،', ",");
     }
     if let Some(n) = take_flag(&mut args, &["--لحظات", "--rounds"]) {
-        match n.and_then(|s| s.parse::<usize>().ok()) {
+        match n.and_then(|s| lang0::stdlib::latin_digits(&s).parse::<usize>().ok()) {
             Some(n) if n > 0 => lang0::stdlib::arduino::set_loop_rounds(n),
             _ => {
                 eprintln!("يتطلب «--لحظات» عددًا أكبر من صفر.");
@@ -791,6 +817,21 @@ fn main() -> ExitCode {
         }
         None => false,
     };
+    // `--سريع` (`--fast`): the opt-in fast path; with `--اشرح` (`--explain`) it says why a program did not take it
+    let fast = match args.iter().position(|a| config::FAST_FLAGS.contains(&a.as_str())) {
+        Some(i) => {
+            args.remove(i);
+            true
+        }
+        None => false,
+    };
+    let fast_explain = match args.iter().position(|a| config::FAST_EXPLAIN_FLAGS.contains(&a.as_str())) {
+        Some(i) => {
+            args.remove(i);
+            true
+        }
+        None => false,
+    };
     let first = args.first().map(|a| lang0::lexer::normalize_ident(a));
     let (cmd, file) = match first.as_deref() {
         None => {
@@ -875,7 +916,43 @@ fn main() -> ExitCode {
         let mut input = StdinInput::new(stdin.lock());
         let stdout = io::stdout();
         let mut out = lang0::arabic_term::ArabicOut::new(stdout.lock());
-        let r = lang0::run_source(&mut sm, id, &mut Io { input: &mut input, out: &mut out });
+        // the fast path: only a plain run (the flags that watch the engine, the memory limit and the memo pieces stay on the engine)
+        let mut skip = 0usize;
+        if fast {
+            let plain = !report && !vm_report && !options.contains("memo") && !lang0::stdlib::mem::limited();
+            #[cfg(feature = "fast")]
+            let outcome = if plain {
+                let text = sm.get(id).text.clone();
+                let prog_args: Vec<String> = args.iter().skip(if matches!(first.as_deref(), Some("شغل") | Some("run")) { 2 } else { 1 }).cloned().collect();
+                Some(lang0::fast::try_run(&text, &path, &prog_args, &mut out))
+            } else {
+                None
+            };
+            #[cfg(feature = "fast")]
+            match outcome {
+                Some(lang0::fast::Outcome::Done) => {
+                    let _ = out.flush();
+                    return ExitCode::SUCCESS;
+                }
+                Some(lang0::fast::Outcome::Fallback { reason, skip: n, note }) => {
+                    skip = n;
+                    if note {
+                        eprintln!("{}", config::FAST_FELL_BACK);
+                    }
+                    if fast_explain {
+                        eprintln!("{}{}", config::FAST_REASON, reason);
+                    }
+                }
+                None => eprintln!("{}", config::FAST_FELL_BACK),
+            }
+            #[cfg(not(feature = "fast"))]
+            {
+                let _ = (plain, fast_explain);
+                eprintln!("{}", config::FAST_MISSING);
+            }
+        }
+        let mut skipper = SkipWriter { skip, inner: &mut out };
+        let r = lang0::run_source(&mut sm, id, &mut Io { input: &mut input, out: &mut skipper });
         let _ = out.flush();
         if vm_report {
             eprintln!("{}", lang0::vm::report_line());

@@ -87,7 +87,7 @@ mod windows {
             Err(m) => return Ok(it.make_failure(&m)),
         };
         mem::reserve(response.body.len(), span)?;
-        let Ok(mut body) = String::from_utf8(response.body) else { return Ok(it.make_failure("الرد ليس نصًا بترميز UTF-8 (ملف أو صورة؟)")) };
+        let Ok(mut body) = String::from_utf8(response.body) else { return Ok(it.make_failure("الرد الذي وصل ليس نصًا بترميز UTF-8، فقد يكون ملفًا أو صورة. اطلب عنوانًا يرجع نصًا، لا ملفًا أو صورة.")) };
         if body.starts_with('\u{FEFF}') {
             body.remove(0);
         }
@@ -110,7 +110,7 @@ mod windows {
         // the body was a list or a dictionary: it goes as JSON, and says so unless a header already does
         let mut json = false;
         for (k, v) in d.iter() {
-            let Key::Str(k) = k else { return Err("يجب أن تكون مفاتيح خيارات الطلب نصوصًا".to_string()) };
+            let Key::Str(k) = k else { return Err("في خيارات الطلب مفتاح ليس نصًا، والمفاتيح يجب أن تكون نصوصًا. اكتب كل مفتاح بين علامتي اقتباس.".to_string()) };
             match &**k {
                 METHOD => match v {
                     Value::Str(m) if !m.is_empty() && m.bytes().all(|b| b.is_ascii_alphabetic()) => req.method = m.to_ascii_uppercase(),
@@ -119,9 +119,9 @@ mod windows {
                 HEADERS => {
                     let Value::Dict(h) = v else { return Err(format!("يجب أن تكون «{HEADERS}» قاموسًا")) };
                     for (k, v) in h.iter() {
-                        let (Key::Str(k), Value::Str(v)) = (k, v) else { return Err("يجب أن تكون أسماء الترويسات وقيمها نصوصًا".to_string()) };
+                        let (Key::Str(k), Value::Str(v)) = (k, v) else { return Err("في الترويسات اسم أو قيمة ليست نصًا، ويجب أن يكون الاسم والقيمة كلاهما نصّين. اكتب اسم كل ترويسة وقيمتها بين علامتي اقتباس.".to_string()) };
                         if k.is_empty() || k.contains([':', '\r', '\n', '\0']) || v.contains(['\r', '\n', '\0']) {
-                            return Err(format!("ترويسة غير صالحة: «{}»", k.replace(['\r', '\n', '\0'], " ")));
+                            return Err(format!("الترويسة «{}» مكتوبة بصورة خاطئة. اكتب اسم الترويسة ثم قيمتها بلا رموز غريبة أو أسطر جديدة.", k.replace(['\r', '\n', '\0'], " ")));
                         }
                         req.headers.push((k.to_string(), v.to_string()));
                     }
@@ -130,7 +130,7 @@ mod windows {
                 BODY => match v {
                     Value::Str(s) => req.body = s.as_bytes().to_vec(),
                     Value::Dict(_) | Value::List(_) => {
-                        let wrong = || "تعذّر تحويل الجسم إلى JSON".to_string();
+                        let wrong = || "تعذّر تحويل الجسم إلى نص يفهمه الخادم. أرسل نصًا أو قائمة أو قاموسًا فيه نصوص وأرقام فقط.".to_string();
                         let Some(nlib::Item::F(dumps)) = nlib::lookup("json", "dumps") else { return Err(wrong()) };
                         let Value::Str(text) = dumps(it, std::slice::from_ref(v))? else { return Err(wrong()) };
                         req.body = text.as_bytes().to_vec();
@@ -202,7 +202,7 @@ mod windows {
     }
 
     const TOO_SLOW: &str = "انتهت المهلة قبل وصول الرد";
-    const CUT: &str = "انقطع الاتصال بالخادم قبل اكتماله";
+    const CUT: &str = "انقطع الاتصال بالموقع قبل أن يصل الرد كاملًا. تأكد من اتصالك بالإنترنت، ثم أعد المحاولة.";
 
     fn failure() -> String {
         // SAFETY: no arguments
@@ -212,10 +212,10 @@ mod windows {
             12007 => "لم يُعثر على الموقع (تحقّق من العنوان والاتصال بالإنترنت)".to_string(),
             12029 => "تعذّر الاتصال بالخادم (متوقّف، أو المنفذ خاطئ، أو لا اتصال بالإنترنت)".to_string(),
             12030 => CUT.to_string(),
-            12152 => "رد الخادم غير مفهوم (ليس HTTP)".to_string(),
-            12156 => "تعذّر إكمال عمليات إعادة التوجيه من الموقع".to_string(),
-            12175 => "شهادة أمان الموقع غير صالحة، فتوقّف الطلب".to_string(),
-            other => format!("تعذّر الطلب (رمز ويندوز {other})"),
+            12152 => "الرد الذي أرسله الخادم غير مفهوم. تأكد أن العنوان لموقع ويب صحيح، ثم أعد المحاولة.".to_string(),
+            12156 => "تعذّر الوصول إلى الموقع لأنه يحوّلك من عنوان إلى آخر مرات كثيرة. جرّب العنوان الأخير الصحيح للموقع.".to_string(),
+            12175 => "لم يثق البرنامج بأمان الموقع، فتوقف الطلب. تأكد من كتابة عنوان الموقع بشكل صحيح، وجرّب موقعًا آخر.".to_string(),
+            other => format!("تعذّر تنفيذ الطلب على الإنترنت، ورمز الخطأ من ويندوز: {other}. تأكد من اتصالك بالإنترنت ومن صحة العنوان، ثم أعد المحاولة."),
         }
     }
 
@@ -286,7 +286,7 @@ mod windows {
         let (agent, host_w, verb, path_w) = (wide("Nahj"), wide(&host), wide(&req.method), wide(&path));
         let headers: String = req.headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
         let headers_w: Vec<u16> = headers.encode_utf16().collect();
-        let body_len = u32::try_from(req.body.len()).map_err(|_| "الجسم يتجاوز الحد المسموح".to_string())?;
+        let body_len = u32::try_from(req.body.len()).map_err(|_| "جسم الطلب الذي ترسله أكبر من المسموح. أرسل جسمًا أصغر.".to_string())?;
         // SAFETY: every pointer is to a live, NUL-terminated (or length-given) buffer of this frame; handles are checked
         // before use and closed by `Owned` (the request first: reverse order of declaration)
         unsafe {

@@ -470,7 +470,7 @@ impl Gen {
                 match if ta == tb { Some(ta) } else { join(ta, tb) } {
                     Some(t) => (format!("(({c}) ? {a} : {b})"), t),
                     None => {
-                        self.err("A003", e.span, "يجب أن تكون قيمتا التعبير الشرطي من النوع نفسه على اللوحة.", "اكتب عددين أو نصين أو قيمتين منطقيتين.");
+                        self.err("A003", e.span, concat!("القيمتان قبل «", w!(kw.if), "» وبعد «", w!(kw.else), "» في هذا التعبير ليستا من نوع واحد على اللوحة."), "اجعل القيمتين عددين، أو نصين، أو صح/خطأ.");
                         ("0".into(), Ty::Int)
                     }
                 }
@@ -698,7 +698,7 @@ impl Gen {
                 Some(i) if slots[i].is_none() => slots[i] = Some(a.value.clone()),
                 _ => {
                     let what = a.name.as_ref().map(|n| format!("«{}»", n.name)).unwrap_or_else(|| "القيمة".into());
-                    self.err("A005", a.value.span, format!("{what} لا تلائم معاملات الدالة «{}».", id.name), "راجع أسماء حروف الجر وعدد القيم.");
+                    self.err("A005", a.value.span, format!("{what} لا تطابق ما تطلبه الدالة «{}».", id.name), "اكتب كل قيمة بعد حرف الجر الصحيح، وأعطِ الدالة عدد القيم الذي تحتاجه.");
                 }
             }
         }
@@ -708,12 +708,33 @@ impl Gen {
                 let p = &self.fns[&id.name].params[i];
                 (p.name.clone(), p.default.clone())
             };
+            let from_default = slots[i].is_none();
             let Some(arg) = slots[i].clone().or(default) else {
                 self.err("A005", e.span, format!("تنقص قيمة «{pname}» عند استدعاء «{}».", id.name), "أعطِ كل معاملات الدالة قيمًا.");
                 codes.push("0".to_string());
                 continue;
             };
-            let (c, t) = self.val(&arg);
+            let (c, t) = if from_default {
+                // القيمة الافتراضية تُحسب في نطاق الدالة المستدعاة: المعاملات السابقة تُمرَّر إلى دالة مغلّفة بأسمائها
+                let saved = std::mem::replace(&mut self.ctx, id.name.clone());
+                let (c, t) = self.val(&arg);
+                self.ctx = saved;
+                if i == 0 {
+                    (c, t)
+                } else {
+                    let mut ps: Vec<String> = vec![];
+                    for k in 0..i {
+                        let (pn, pt) = {
+                            let p = &self.fns[&id.name].params[k];
+                            (p.name.clone(), p.ty)
+                        };
+                        ps.push(format!("{} {}", pt.c(), self.mangle(&pn)));
+                    }
+                    (format!("([]({}) {{ return {c}; }})({})", ps.join(", "), codes[..i].join(", ")), t)
+                }
+            } else {
+                self.val(&arg)
+            };
             let cur = self.fns[&id.name].params[i].ty;
             match join(cur, t) {
                 Some(j) => {
@@ -764,7 +785,7 @@ impl Gen {
                 let (c, t) = self.val(value);
                 let cur = self.vars[&key];
                 if join(cur, t).is_none() {
-                    self.err("A003", value.span, format!("«{}» نوعه {}، والقيمة {}.", id.name, cur.ar(), t.ar()), "يبقى المتغير من النوع نفسه.");
+                    self.err("A003", value.span, format!("المتغير «{}» من نوع {}، لكنك أعطيته قيمة من نوع {}.", id.name, cur.ar(), t.ar()), "أعطِ المتغير قيمة من النوع نفسه الذي بدأ به.");
                     return;
                 }
                 self.set_var(&id.name, t);
@@ -963,13 +984,26 @@ impl Gen {
         // a body that writes to the loop variable must not steer the loop: it counts with a hidden counter, and the variable is a copy
         let hidden = !is_repeat && assigns_name(body, &var.name);
         let mut copy = None;
-        let head = if is_repeat {
-            format!("for (int32_t {vname} = 1; {vname} <= {bc}; ++{vname}) {{")
-        } else if hidden {
+        // a bound that is not a literal, or a literal at the edge of int32_t, could make `++v` overflow (undefined) and the loop endless:
+        // such a loop counts with a 64-bit hidden counter and the variable is a copy of it
+        let lit = |e: &Expr| if let ExprKind::Int(v) = &e.kind { Some(*v) } else { None };
+        let edge = |v: Option<i64>| v.is_none_or(|v| v >= i32::MAX as i64 || v <= i32::MIN as i64);
+        let wide = edge(lit(a)) || edge(lit(b));
+        let head = if is_repeat && !wide {
+            // the count is computed once, before the first round (as in nahj)
             self.tmp += 1;
             let k = self.tmp;
+            format!("for (int32_t {vname} = 1, nahj_e{k} = {bc}; {vname} <= nahj_e{k}; ++{vname}) {{")
+        } else if is_repeat {
+            self.tmp += 1;
+            let k = self.tmp;
+            format!("for (int64_t {vname} = 1, nahj_e{k} = {bc}; {vname} <= nahj_e{k}; ++{vname}) {{")
+        } else if hidden || wide {
+            self.tmp += 1;
+            let k = self.tmp;
+            let t = if wide { "int64_t" } else { "int32_t" };
             copy = Some(format!("int32_t {vname} = nahj_c{k};"));
-            format!("for (int32_t nahj_c{k} = {ac}, nahj_e{k} = {bc}; nahj_c{k} {cmp} nahj_e{k}; {step}nahj_c{k}) {{")
+            format!("for ({t} nahj_c{k} = {ac}, nahj_e{k} = {bc}; nahj_c{k} {cmp} nahj_e{k}; {step}nahj_c{k}) {{")
         } else if matches!((&a.kind, &b.kind), (ExprKind::Int(_), ExprKind::Int(_))) {
             format!("for (int32_t {vname} = {ac}; {vname} {cmp} {bc}; {step}{vname}) {{")
         } else {
@@ -1171,7 +1205,7 @@ pub fn transpile(prog: &Program, board: &Board) -> Result<String, Vec<Diagnostic
     }
     if g.changed {
         // did not converge (should not happen: types only grow); fall through with what we have
-        g.errors.push(Diagnostic::error("A004", Span::default(), "تعذّر تحديد أنواع المتغيرات.").with_help("بسّط البرنامج أو استخدم أنواعًا أبسط."));
+        g.errors.push(Diagnostic::error("A004", Span::default(), "لم تستطع نهج معرفة نوع بعض المتغيرات في برنامجك، فلا يمكن تحويله إلى أردوينو.").with_help("اجعل كل متغير يحمل نوعًا واحدًا فقط، كأن يكون عددًا دائمًا أو نصًا دائمًا."));
     }
     g.check_buffer_recursion();
     if !g.errors.is_empty() {

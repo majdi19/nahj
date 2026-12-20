@@ -5,6 +5,7 @@
 pub mod big_stack;
 mod errors;
 mod expr;
+mod fixes;
 mod modules;
 pub(crate) mod place;
 mod pyname;
@@ -187,8 +188,8 @@ pub fn run_program_mode(prog: &Program, sm: &mut SourceMap, file: FileId, io: &m
         return r;
     }
     (
-        Err(Diagnostic::error("X000", Span::new(file, 0, 0), "حدث عطل داخلي في المفسّر وتعذّر المتابعة.")
-            .with_help("العطل في المفسّر. حاول تبسيط البرنامج وأبلغنا عنه.")),
+        Err(Diagnostic::error("X000", Span::new(file, 0, 0), "حدث عطل داخل «نهج» نفسه، وهذا ليس خطأ في برنامجك.")
+            .with_help("أبلغ عن المشكلة وأرسل معها برنامجك.")),
         false,
     )
 }
@@ -258,6 +259,11 @@ impl<'a> Interp<'a> {
 
     /// Tries the bytecode VM first when asked to; anything it cannot compile runs on the tree walker.
     fn run_main_mode(&mut self, prog: &Program, file: FileId, use_vm: bool) -> (Result<(), Diagnostic>, bool) {
+        let (r, native) = self.run_main_engine(prog, file, use_vm);
+        (r.map_err(|d| self.sharpen(d)), native)
+    }
+
+    fn run_main_engine(&mut self, prog: &Program, file: FileId, use_vm: bool) -> (Result<(), Diagnostic>, bool) {
         if use_vm {
             if let Some(compiled) = self.compile_for_vm(prog, file, false) {
                 return (crate::vm::vm::run(self, compiled, false), true);

@@ -86,7 +86,7 @@ pub fn run(prog: &Program, sm: &SourceMap) -> Vec<ExampleResult> {
         let mut sm2 = SourceMap::new();
         let f2 = sm2.add(name.clone(), text.clone());
         let Ok(prog2) = crate::parser::parse(&text, f2) else {
-            return all(ExampleOutcome::Skipped("في الملف أخطاء".into()));
+            return all(ExampleOutcome::Skipped("في الملف أخطاء تمنع فحص الأمثلة. أصلح الأخطاء المعروضة أولًا ثم أعد الفحص.".into()));
         };
         let examples: Vec<&ExampleDef> = prog2.stmts.iter().filter_map(|s| if let StmtKind::Example(e) = &s.kind { Some(e) } else { None }).collect();
         let mut input: &[u8] = b"";
@@ -108,7 +108,7 @@ pub fn run(prog: &Program, sm: &SourceMap) -> Vec<ExampleResult> {
         let defs: &'static [Stmt] = Box::leak(defs.into_boxed_slice());
         it.enter_main();
         if it.exec_body(defs).is_err() {
-            return all(ExampleOutcome::Skipped("تعذّر تحميل تعريفات الملف".into()));
+            return all(ExampleOutcome::Skipped("لم يستطع الفحص قراءة الدوال والأنواع المعرّفة في الملف.".into()));
         }
         for s in &prog2.stmts {
             if let StmtKind::Bind { mutable: false, name, value, .. } = &s.kind {
@@ -124,12 +124,12 @@ pub fn run(prog: &Program, sm: &SourceMap) -> Vec<ExampleResult> {
             .enumerate()
             .map(|(k, ex)| {
                 if !pure[k] {
-                    return ExampleOutcome::Skipped("للكود أثر خارجي (طباعة أو ملفات أو شبكة...)".into());
+                    return ExampleOutcome::Skipped("لم يُشغَّل هذا المثال لأن فيه أمرًا يغيّر خارج البرنامج، كالطباعة أو الملفات أو الشبكة. اجعل المثال تعبيرًا يحسب قيمة فقط دون طباعة أو ملفات أو شبكة.".into());
                 }
                 let fail = |c: Ctl| match c {
                     Ctl::Err(d) if d.code == "X001" => ExampleOutcome::Error(format!("{} (يشغّل المثال التعريفات فقط: الدوال والأنواع والثوابت، دون بقية أسطر الملف)", d.message)),
                     Ctl::Err(d) => ExampleOutcome::Error(format!("{} ({})", d.message, d.code)),
-                    Ctl::Ret(_) => ExampleOutcome::Error(format!("توقف المثال عند «{}»", w!(kw.return))),
+                    Ctl::Ret(_) => ExampleOutcome::Error(format!("توقف تنفيذ المثال قبل أن يصل إلى نتيجة، لأنه وصل إلى «{}». احذف من المثال ما يوقفه، واكتب تعبيرًا بسيطًا ينتهي بقيمة.", w!(kw.return))),
                 };
                 let actual = match it.eval(&ex.call) {
                     Ok(v) => v,
@@ -155,14 +155,14 @@ pub fn run(prog: &Program, sm: &SourceMap) -> Vec<ExampleResult> {
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(LIMIT_SECS));
             if !done.load(Ordering::SeqCst) {
-                eprintln!("؟ لم ينتهِ مثال خلال {LIMIT_SECS} ثانية (قد تكون فيه حلقة لا تنتهي)، فأوقفتُ الفحص.");
+                eprintln!("؟ تأخر أحد الأمثلة أكثر من {LIMIT_SECS} ثانية، فقد تكون فيه حلقة لا تنتهي، فتوقف التحقق من الأمثلة. راجع الأمثلة وتأكد أن كل حلقة فيها تنتهي.");
                 std::process::exit(1);
             }
         });
     }
     let outcomes = big_stack::run("lang0-examples", &work);
     done.store(true, Ordering::SeqCst);
-    let outcomes = outcomes.unwrap_or_else(|| vec![ExampleOutcome::Error("توقف المحرك فجأة".into()); found.len()]);
+    let outcomes = outcomes.unwrap_or_else(|| vec![ExampleOutcome::Error("توقف المحرك فجأة قبل أن يكمل عمله. أعد المحاولة، فإن تكرر ذلك فأبلغ عنه مع برنامجك.".into()); found.len()]);
     found
         .iter()
         .zip(outcomes)

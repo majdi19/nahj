@@ -2788,6 +2788,10 @@ impl<'i, 'a, 'p> Compiler<'i, 'a, 'p> {
         };
         let Some(pi) = pi else { return no("in-out builtin without a place") };
         let pexpr = &args[pi].value;
+        // experiment (exp/da3-assign): `ضع X في NAME` without `عند` is `NAME = X` unless NAME holds a container, decided at run time
+        if b.name == w!(fn.put) && matches!(&pexpr.kind, ExprKind::Name(_)) && !args.iter().any(|a| a.name.as_ref().map_or(false, |n| n.name == wn!(kw.at))) {
+            return no("put without a position on a plain name");
+        }
         // 0 = a plain variable, 1 = a field / element place, 2 = not a place (X014); `حرّر` on anything else is X014
         let kind = match &pexpr.kind {
             ExprKind::Name(_) => 0,

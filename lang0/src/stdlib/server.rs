@@ -95,7 +95,7 @@ fn f_serve(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
             }
             // a connection that sent nothing (a browser's spare one) gets no answer
             Err(0) => continue,
-            Err(status) => (plain(status, "الطلب غير مفهوم أو أكبر من المسموح"), false),
+            Err(status) => (plain(status, "تعذّرت قراءة الطلب لأنه غير صحيح الصياغة أو لأنه أكبر من الحجم المسموح. أرسل طلبًا بصياغة صحيحة وبحجم أصغر."), false),
         };
         send(&mut stream, &response, head_only);
         // what the handler printed shows now, not when the server stops
@@ -213,7 +213,7 @@ fn answer(it: &mut Interp<'_>, routes: &Dict, folder: Option<&Path>, req: &Reque
     }
     let Some(handler) = handler.or_else(|| find("*")) else {
         let known = routes.keys().any(|k| matches!(k, Key::Str(s) if s.split_once(' ').map_or(&**s, |x| x.1) == req.path));
-        return Ok(if known { plain(405, "هذا المسار لا يقبل هذه الطريقة") } else { plain(404, "الصفحة غير موجودة") });
+        return Ok(if known { plain(405, "هذا المسار لا يقبل نوع الطلب الذي وصله. أرسل الطلب بالنوع الذي يقبله هذا المسار، أو غيّر تعريف المسار ليقبل هذا النوع.") } else { plain(404, "الصفحة غير موجودة") });
     };
     match it.call_fn_values(&handler, vec![request_value(req)], span) {
         Ok(v) => Ok(match response_of(&v) {
@@ -255,9 +255,9 @@ fn response_of(v: &Value) -> Result<Response, String> {
         None => {}
         Some(Value::Dict(h)) => {
             for (k, v) in h.iter() {
-                let (Key::Str(k), Value::Str(v)) = (k, v) else { return Err("الترويسات: أسماء وقيم نصوص.".into()) };
+                let (Key::Str(k), Value::Str(v)) = (k, v) else { return Err("الترويسات غير صحيحة: يجب أن يكون اسم كل ترويسة وقيمتها نصين. اجعل كل اسم وكل قيمة في القاموس نصًا بين علامتي اقتباس.".into()) };
                 if k.is_empty() || !k.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') || v.contains(['\r', '\n', '\0']) {
-                    return Err(format!("ترويسة غير صالحة: «{}».", &**k));
+                    return Err(format!("الترويسة «{}» مكتوبة بصورة خاطئة. اكتب اسم الترويسة ثم قيمتها بلا رموز غريبة أو أسطر جديدة.", &**k));
                 }
                 let name = k.to_ascii_lowercase();
                 if name != "content-length" && name != "connection" {

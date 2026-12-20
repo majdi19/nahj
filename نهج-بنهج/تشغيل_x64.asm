@@ -2279,7 +2279,7 @@ shr rax 1
 mov rdx 1
 ret
 
-; r10 الموقع (من 1، والسالب من الآخر)، rcx العدد -> r10 من صفر («ربط_موقع»). بيحفظ rax وrdx لـ«ضع»
+; r10 الموقع (من 1 لعدد العناصر، وغيره X005)، rcx العدد -> r10 من صفر («ربط_موقع»). بيحفظ rax وrdx لـ«ضع»
 rt_bounds:
 mov [g_text] 0
 push rax
@@ -2298,8 +2298,23 @@ push r15
 lea r15 [ن_ربط_موقع]
 jmp br_go
 
+; «آخر»: الموقع هو العدد (ما في عدّ من الآخر بالسالب)، فيمرّ بنفس «rt_index»
+rt_last:
+push rax
+push rdx
+call rt_len
+mov r8 rax
+cmp r8 0
+jne last_go
+mov r8 1
+last_go:
+pop rdx
+pop rax
+mov r9 1
+jmp rt_index
+
 ; المسار السريع: قائمة وموقع صحيح من 1 لطولها -> تحميل مباشر بلا نداء لنهج.
-; الموقع السالب والغلط والنصوص بالطريق العام تحت (نفس الرسائل)
+; الموقع الغلط (صفر أو سالب أو برّا) والنصوص بالطريق العام تحت (نفس الرسائل)
 rt_index:
 cmp rdx 5
 jne ix_slow
@@ -2512,6 +2527,8 @@ jmp jn_loop
 ; rbx القاموس، r8:r9 المفتاح -> rax عنوان الزوج أو 0
 rt_find:
 cmp r9 1
+je df_ok
+cmp r9 2
 je df_ok
 cmp r9 3
 je df_ok

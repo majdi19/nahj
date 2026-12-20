@@ -81,9 +81,9 @@ pub(crate) type Res = Result<Value, String>;
 pub(crate) fn arity(a: &[Value], lo: usize, hi: usize) -> Result<(), String> {
     if a.len() < lo || a.len() > hi {
         return Err(if lo == hi {
-            format!("تتطلب {} من القيم، وقد مرّرت {}", fmt_int(lo as i64), fmt_int(a.len() as i64))
+            format!("عدد القيم التي أعطيتها لهذه الدالة غير صحيح: تحتاج {}، وأعطيتها {}.", fmt_int(lo as i64), fmt_int(a.len() as i64))
         } else {
-            format!("تتطلب من {} إلى {} من القيم، وقد مرّرت {}", fmt_int(lo as i64), fmt_int(hi as i64), fmt_int(a.len() as i64))
+            format!("عدد القيم التي أعطيتها لهذه الدالة غير صحيح: تحتاج من {} إلى {}، وأعطيتها {}.", fmt_int(lo as i64), fmt_int(hi as i64), fmt_int(a.len() as i64))
         });
     }
     Ok(())
@@ -95,7 +95,7 @@ pub(crate) fn num(v: &Value) -> Result<f64, String> {
         Value::Big(_) => crate::num::value_to_f64(v).map_err(|_| overflow()),
         Value::Float(f) => Ok(*f),
         Value::Bool(b) => Ok(*b as i64 as f64),
-        o => Err(format!("المطلوب عدد، والقيمة هنا من نوع {}", o.type_name())),
+        o => Err(format!("هنا مكان يحتاج عددًا، لكن القيمة التي أعطيتها من نوع {}. أعطِ عددًا بدل هذه القيمة، أو حوّلها بكلمة «{}».", o.type_name(), w!(type.float))),
     }
 }
 
@@ -103,23 +103,23 @@ pub(crate) fn int(v: &Value) -> Result<i64, String> {
     match v {
         Value::Int(i) => Ok(*i),
         // a count / position / digit: a big integer is a clear error, never a truncated value (X026: the native library rejects it)
-        Value::Big(_) => Err("المطلوب عدد صحيح بين -9223372036854775807 و 9223372036854775807، والقيمة أكبر من الحد".to_string()),
+        Value::Big(_) => Err("العدد الصحيح الذي كتبته أكبر مما يقبله هذا الموضع. اكتب عددًا أصغر.".to_string()),
         Value::Bool(b) => Ok(*b as i64),
-        o => Err(format!("المطلوب عدد صحيح، والقيمة هنا من نوع {}", o.type_name())),
+        o => Err(format!("هنا مكان يحتاج عددًا صحيحًا، لكن القيمة التي أعطيتها من نوع {}. أعطِ عددًا صحيحًا بدون كسر، أو حوّل القيمة بكلمة «{}».", o.type_name(), w!(type.int))),
     }
 }
 
 pub(crate) fn text(v: &Value) -> Result<&str, String> {
     match v {
         Value::Str(s) => Ok(s),
-        o => Err(format!("المطلوب نص، والقيمة هنا من نوع {}", o.type_name())),
+        o => Err(format!("هنا مطلوب نص، لكن القيمة التي وصلت من نوع {}. مرّر نصًا بين علامتي اقتباس بدل هذه القيمة.", o.type_name())),
     }
 }
 
 pub(crate) fn list(v: &Value) -> Result<&[Value], String> {
     match v {
         Value::List(l) => Ok(l),
-        o => Err(format!("المطلوب قائمة، والقيمة هنا من نوع {}", o.type_name())),
+        o => Err(format!("هنا مطلوبة قائمة، لكن القيمة التي وصلت من نوع {}. مرّر قائمة بدل هذه القيمة.", o.type_name())),
     }
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn is_int_like(v: &Value) -> bool {
 }
 
 /// The message that `x026_native` turns into X004 (the result is beyond the allowed size).
-pub const OVERFLOW_MSG: &str = "النتيجة أكبر من المسموح (حد الأرقام الصحيحة مليون بت، والعشري ١٫٨ × ١٠^٣٠٨)";
+pub const OVERFLOW_MSG: &str = "النتيجة كبيرة جدًا، فوق الحد المسموح";
 
 pub(crate) fn overflow() -> String {
     OVERFLOW_MSG.to_string()
@@ -148,7 +148,7 @@ pub(crate) fn int_value(v: &Value) -> Res {
     match v {
         Value::Int(_) | Value::Big(_) => Ok(v.clone()),
         Value::Bool(b) => Ok(Value::Int(*b as i64)),
-        o => Err(format!("المطلوب عدد صحيح، والقيمة هنا من نوع {}", o.type_name())),
+        o => Err(format!("هنا مكان يحتاج عددًا صحيحًا، لكن القيمة التي أعطيتها من نوع {}. أعطِ عددًا صحيحًا بدون كسر، أو حوّل القيمة بكلمة «{}».", o.type_name(), w!(type.int))),
     }
 }
 
@@ -158,7 +158,7 @@ pub(crate) fn big(v: &Value) -> Result<num_bigint::BigInt, String> {
         Value::Int(i) => Ok(num_bigint::BigInt::from(*i)),
         Value::Big(b) => Ok((**b).clone()),
         Value::Bool(b) => Ok(num_bigint::BigInt::from(*b as i64)),
-        o => Err(format!("المطلوب عدد صحيح، والقيمة هنا من نوع {}", o.type_name())),
+        o => Err(format!("هنا مكان يحتاج عددًا صحيحًا، لكن القيمة التي أعطيتها من نوع {}. أعطِ عددًا صحيحًا بدون كسر، أو حوّل القيمة بكلمة «{}».", o.type_name(), w!(type.int))),
     }
 }
 

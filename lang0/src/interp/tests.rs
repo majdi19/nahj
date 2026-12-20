@@ -103,7 +103,7 @@ fn strings_graphemes_and_ops() {
 ");
     assert_eq!(ok("اطبع طول \"مَرْحَبًا\""), "5\n");
     assert_eq!(ok("اطبع عنصر 2 من \"مَرْحَبًا\""), "رْ\n");
-    assert_eq!(ok("اطبع عنصر (-1) من \"abc\""), "c\n");
+    assert_eq!(ok("اطبع عنصر 3 من \"abc\""), "c\n");
     assert_eq!(ok("اطبع \"أ\" × 3"), "أأأ\n");
     assert_eq!(ok("اطبع قسّم \"أ-ب\" عند \"-\""), "[\"أ\"، \"ب\"]\n");
     assert_eq!(ok("اطبع نظّف \"  س  \""), "س\n");
@@ -183,7 +183,7 @@ fn define_without_let() {
 #[test]
 fn typo_guard() {
     // a new name close to a visible one is a new variable: the program runs, and `lint.rs` warns (R004)
-    for src in ["ليكن العلامة = 1\nالعلامه = 2", "ليكن مجموع_العلامات = 0\nمجموعالعلامه = 5", "ليكن المعدل = 0\nالمعدلل = 1"] {
+    for src in ["ليكن العلامة = 1\nالعلامت = 2", "ليكن مجموع_العلامات = 0\nمجموعالعلامه = 5", "ليكن المعدل = 0\nالمعدلل = 1"] {
         assert_eq!(ok(src), "", "{src}");
         let mut sm = SourceMap::new();
         let id = sm.add("test.l0", src);
@@ -191,7 +191,7 @@ fn typo_guard() {
         assert_eq!(found.iter().map(|d| d.code).collect::<Vec<_>>(), ["R004"], "{src}");
     }
     // «ليكن» says the new name is meant: no warning
-    assert_eq!(ok("ليكن العلامة = 1\nليكن العلامه = 2\nاطبع العلامه"), "2\n");
+    assert_eq!(ok("ليكن العلامة = 1\nليكن العلامت = 2\nاطبع العلامت"), "2\n");
 }
 
 #[test]
@@ -307,7 +307,7 @@ fn list_builtins() {
     assert_eq!(ok("اطبع أكبر قائمة \"أ\" و \"ب\"\nاطبع يحتوي (قائمة 1 و 2) على 2"), "ب\nصح\n");
     assert_eq!(ok("اطبع اجمع (قائمة \"أ\" و \"ب\") مع \"-\"\nاطبع اجمع (قائمة 1 و 2)"), "أ-ب\n12\n");
     assert_eq!(ok("ليكن ق = قائمة 10 و 20\nضع 99 في ق عند 2\nاطبع ق"), "[10، 99]\n");
-    assert_eq!(ok("ليكن ق = قائمة 5 و 6\nاطبع عنصر 1 من ق و عنصر (-1) من ق"), "5 6\n");
+    assert_eq!(ok("ليكن ق = قائمة 5 و 6\nاطبع عنصر 1 من ق و عنصر (طول ق) من ق"), "5 6\n");
 }
 
 #[test]
@@ -323,6 +323,9 @@ fn index_errors_and_one_based() {
     assert_eq!(code("ليكن ق = قائمة 1 و 2\nاطبع عنصر 0 من ق"), "X005");
     assert_eq!(code("ليكن ق = قائمة 1 و 2\nاطبع عنصر 3 من ق"), "X005");
     assert_eq!(code("ليكن ق = قائمة 1 و 2\nاطبع عنصر (-3) من ق"), "X005");
+    // no wrap-around from the end (decision ن10): -1 is an error, the last one is `عنصر (طول ق) من ق`
+    assert_eq!(code("ليكن ق = قائمة 1 و 2\nاطبع عنصر (-1) من ق"), "X005");
+    assert_eq!(code("ليكن ق = قائمة 1 و 2\nاطبع عنصر (-1) من \"ab\""), "X005");
     assert_eq!(code("ليكن ق = قائمة فارغة\nاطبع أول ق"), "X005");
     assert_eq!(code("ليكن ق = قائمة فارغة\nاحذف 1 من ق"), "X005");
     assert_eq!(code("اطبع عنصر 1.5 من قائمة 1"), "X002");
@@ -352,7 +355,7 @@ fn struct_errors() {
     assert_eq!(code(&format!("{STUDENT}زد 5 مع 1")), "X001");
     assert_eq!(code(&format!("{STUDENT}اطبع طالب له اسم \"أ\"")), "X008");
     assert_eq!(code(&format!("{STUDENT}اطبع طالب له اسم \"أ\" و علامة 1 و درجات 2 و كذا 3")), "X008");
-    let d = err(&format!("{STUDENT}علامه ط = 5"));
+    let d = err(&format!("{STUDENT}علامت ط = 5"));
     assert_eq!(d.code, "X010");
     assert!(d.help.unwrap().contains("علامة"));
 }
@@ -621,9 +624,10 @@ mod punctuation {
 
 #[test]
 fn two_messages_that_show_the_fix() {
-    // a sum before a preposition needs brackets
-    let d = err("ليكن ق = قائمة فارغة\nأضف 2 + 3 إلى ق\n");
-    assert!(d.code == "P001" && d.help.unwrap_or_default().contains("أضف (2 + 3) إلى ق"));
+    // a sum before a preposition that its head takes needs no brackets; before one it does not take, the message shows them
+    assert_eq!(ok("ليكن ق = قائمة فارغة\nأضف 2 + 3 إلى ق\nقل ق\n"), "[5]\n");
+    let d = err("ليكن ق = قائمة فارغة\nأضف 2 + 3 من ق\n");
+    assert!(d.code == "P001" && d.help.unwrap_or_default().contains("(أضف س إلى ق) + 1"));
     // `ق يحتوي 5` instead of `يحتوي ق على 5`
     let d = err("ليكن ق = قائمة 1 و 5\nإذا ق يحتوي 5\n    اطبع 1\n");
     assert!(d.code == "X008" && d.help.unwrap_or_default().contains("يحتوي ق على 5"));

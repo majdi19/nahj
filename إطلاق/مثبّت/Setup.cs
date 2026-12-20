@@ -20,8 +20,7 @@ using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Nahj Setup")]
-[assembly: AssemblyProduct("Nahj")]
+// عنوان الملف واسم المنتج والإصدار (مورد الإصدار) بتجي من AssemblyInfo.cs اللي بيولّده ابنِ_المثبّت.ps1: اسم المنتج من lang0\src\config.rs متل باقي الملفات، والإصدار من -Version
 
 static class Setup
 {

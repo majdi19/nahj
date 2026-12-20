@@ -121,13 +121,13 @@ impl Gen {
             ExprKind::Field { object, name } if name.name == crate::parser::FN_VALUE && matches!(object.kind, ExprKind::Name(_)) => {
                 let (py, p) = self.ex(object);
                 if py.ends_with("()") {
-                    self.err("T007", e.span, "لا يمكن في هذه النسخة تحويل دالة بلا وسائط مستعملة كقيمة إلى بايثون.", "");
+                    self.err("T007", e.span, "لا يمكن تحويل دالة بلا وسائط إلى بايثون إذا استعملتها كقيمة.", "استدعِ الدالة أولًا وضع نتيجتها في متغير ثم استعمل المتغير.");
                     return dummy();
                 }
                 (py, p)
             }
             ExprKind::Field { .. } | ExprKind::Index { .. } => {
-                self.err("T007", e.span, "هذه الصيغة غير مدعومة عند التحويل إلى بايثون.", "");
+                self.err("T007", e.span, "في برنامجك صيغة لا يستطيع التحويل إلى بايثون ترجمتها.", concat!("بسّط هذا الجزء: احفظ الحقل أو العنصر في متغير بـ«", w!(kw.let), "» ثم استعمل المتغير."));
                 dummy()
             }
         }
@@ -404,7 +404,7 @@ impl Gen {
                 "max" => ("max".to_string(), P_ATOM),
                 "min" => ("min".to_string(), P_ATOM),
                 _ => {
-                    self.err("T001", id.span, format!("لا يمكن استعمال «{}» كقيمة عند التحويل إلى بايثون.", id.name), "استدعِها مع قيمتها مباشرة.");
+                    self.err("T001", id.span, format!("الدالة «{}» لا يمكن تحويلها إلى بايثون إلا إذا أعطيتها قيمتها.", id.name), "اكتب الدالة مع القيمة التي تحتاجها.");
                     dummy()
                 }
             },
@@ -722,8 +722,8 @@ impl Gen {
             self.err(
                 "T003",
                 span,
-                format!("«{}» دالة «{kw_modify}» يتعذّر تحويلها داخل تعبير.", f.def.name.name, kw_modify = w!(kw.modify)),
-                "استدعِها في سطر مستقل لتعديل المتغير، ثم استعمله.",
+                format!("الدالة «{}» تغيّر قيمة متغير، فلا يمكن وضعها داخل تعبير أطول.", f.def.name.name),
+                "اكتب استدعاءها في سطر وحدها، ثم استعمل المتغير في السطر التالي.",
             );
             return dummy();
         }
@@ -792,12 +792,11 @@ impl Gen {
         }
     }
 
-    /// Python index into `src` for the position `n` (from 1; negative = from the end). Plain arithmetic only when the position
-    /// cannot be zero or negative (`low_expr`); otherwise the helper decides when the program runs.
+    /// Python index into `src` for the position `n` (counted from 1: 0 and negative positions are errors). Plain arithmetic only
+    /// when the position cannot be zero or negative (`low_expr`); otherwise the helper decides when the program runs.
     pub(super) fn index_of(&mut self, src: &str, n: &Expr) -> String {
         let safe = match &n.kind {
-            ExprKind::Int(k) => *k != 0,
-            ExprKind::Unary { op: UnaryOp::Neg, expr } if matches!(expr.kind, ExprKind::Int(k) if k >= 1) => true,
+            ExprKind::Int(k) => *k >= 1,
             _ => self.low_expr(n).map_or(false, |l| l >= 1),
         };
         if !safe {
@@ -810,11 +809,6 @@ impl Gen {
         }
         match &n.kind {
             ExprKind::Int(k) if *k > 0 => (k - 1).to_string(),
-            ExprKind::Int(k) if *k < 0 => k.to_string(),
-            ExprKind::Unary { op: UnaryOp::Neg, expr } if matches!(expr.kind, ExprKind::Int(k) if k >= 1) => {
-                let ExprKind::Int(k) = expr.kind else { unreachable!() };
-                format!("-{k}")
-            }
             ExprKind::Binary { op: BinOp::Add, left, right } if matches!(right.kind, ExprKind::Int(c) if c >= 1) => {
                 let ExprKind::Int(c) = right.kind else { unreachable!() };
                 let l = self.exp(left, P_ADD);
@@ -998,6 +992,21 @@ impl Gen {
                 let s = self.letters(src, P_POST);
                 (self.item_expr(&s, n), P_POST)
             }
+            "index" => {
+                let [c, k] = args else { return dummy() };
+                let (c, k) = (&c.value, &k.value);
+                match self.ty(c) {
+                    Ty::Dict => (format!("{}[{}]", self.exp(c, P_POST), self.exp(k, P_TERN)), P_POST),
+                    Ty::List(_) | Ty::Str => {
+                        let s = self.letters(c, P_POST);
+                        (self.item_expr(&s, k), P_POST)
+                    }
+                    _ => {
+                        self.need("at");
+                        (format!("_nahj_at({}, {})", self.exp(c, P_TERN), self.exp(k, P_TERN)), P_POST)
+                    }
+                }
+            }
             "sorted" => {
                 let Some(x) = a0 else { return self.missing(h, w!(type.list)) };
                 (format!("sorted({})", self.exp(x, P_TERN)), P_POST)
@@ -1109,6 +1118,16 @@ impl Gen {
                 self.need(if b == "ord" { "ord" } else { "chr" });
                 (format!("_nahj_{b}({})", self.exp(x, P_TERN)), P_POST)
             }
+            "upper" | "lower" => {
+                let Some(x) = a0 else { return self.missing(h, w!(type.text)) };
+                self.need(b);
+                (format!("_nahj_{b}({})", self.exp(x, P_TERN)), P_POST)
+            }
+            "slice" => {
+                let (Some(s), Some(from), Some(to)) = (a0, prep(args, wn!(kw.from)), prep(args, wn!(kw.to))) else { return self.missing(h, "من وإلى") };
+                self.need("slice");
+                (format!("_nahj_slice({}, {}, {})", self.exp(s, P_TERN), self.exp(from, P_TERN), self.exp(to, P_TERN)), P_POST)
+            }
             "starts" | "ends" => {
                 let (Some(s), Some(x)) = (a0, prep(args, wn!(kw.with))) else { return self.missing(h, w!(kw.with)) };
                 self.need(b);
@@ -1202,8 +1221,8 @@ impl Gen {
                 self.err(
                     "T003",
                     e.span,
-                    format!("«{}» تغيّر المتغير، ويتعذّر تحويلها داخل تعبير.", h.name),
-                    "اكتبها في سطر مستقل.",
+                    format!("الدالة «{}» تغيّر قيمة متغير، فلا يمكن وضعها داخل تعبير أطول.", h.name),
+                    "اكتب استدعاءها في سطر وحدها، ثم استعمل المتغير في السطر التالي.",
                 );
                 dummy()
             }

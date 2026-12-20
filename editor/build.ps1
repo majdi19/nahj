@@ -57,6 +57,9 @@ Invoke-Step 'tauri release' $editor 'cmd.exe' @('/c', 'npx', 'tauri', 'build', '
 $exe = Join-Path $target 'release\midad.exe'
 $eng = Join-Path $target 'release\lang0.exe'
 $pyc = Join-Path $target 'release\lang0-python.exe'
+# اسم المنتج بمورد إصدار المحرر = اسم باقي الملفات («نهج (nahj)» من config.rs)؛ «مِداد» يضل وصف الملف (tauri-build بيحطه اسم منتج ووصفًا معًا)
+& python -X utf8 (Join-Path $editor 'scripts\stamp-version.py') $exe
+if ($LASTEXITCODE -ne 0) { throw 'فشل توحيد اسم المنتج بمورد إصدار المحرر' }
 # لا يصلح بناء خاص مصدرًا للحزم العامة. تربط البصمة التحقق بالملف التنفيذي نفسه.
 $profile = if ($env:NAHJ_PRIVATE_LESSONS -eq '1') { 'private' } else { 'public' }
 $record = $profile + ' ' + (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash

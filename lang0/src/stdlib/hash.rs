@@ -25,7 +25,7 @@ fn bytes<'a>(fname: &str, v: &'a Value, span: Span) -> R<&'a [u8]> {
     match v {
         Value::Str(s) => Ok(s.as_bytes()),
         Value::Buf(b) if b.w == 0 => Ok(&b.data),
-        other => Err(bad_arg(fname, span, other, "نص أو مخزن بايتات (ط8)")),
+        other => Err(bad_arg(fname, span, other, "نص أو مخزن من نوع \"ط8\"")),
     }
 }
 
@@ -56,11 +56,11 @@ fn f_encode(_it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
 fn f_decode(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
     let name = w!(lib.hash.b64dec);
     sig(name, &a, (1, 1), &[], span)?;
-    let Value::Str(s) = &a.pos[0] else { return Err(bad_arg(name, span, &a.pos[0], "نص مرمّز")) };
+    let Value::Str(s) = &a.pos[0] else { return Err(bad_arg(name, span, &a.pos[0], "نص مرمّز بصيغة صحيحة")) };
     Ok(match base64_decode(s).map(String::from_utf8) {
         Some(Ok(t)) => it.wrap_success(Value::string(t)),
         Some(Err(_)) => it.make_failure("النص بعد فك الترميز ليس بترميز UTF-8 (بيانات ثنائية؟)"),
-        None => it.make_failure("هذا النص غير مرمّز بترميز base64 صالح"),
+        None => it.make_failure("هذا النص ليس مكتوبًا بترميز base64 صالح. استخدم نصًا ناتجًا عن ترميز base64 كما هو، دون أن تغيّر فيه أي حرف."),
     })
 }
 
@@ -85,12 +85,25 @@ fn base64_encode(data: &[u8]) -> String {
 fn base64_decode(text: &str) -> Option<Vec<u8>> {
     let t: Vec<u8> = text.bytes().filter(|b| !b" \t\r\n".contains(b)).collect();
     let t = match t.iter().position(|&b| b == b'=') {
-        Some(p) if t[p..].iter().all(|&b| b == b'=') && t.len() - p <= 2 => &t[..p],
+        // الحشو يكمّل الطول إلى مضاعف 4 بالضبط
+        Some(p) if t[p..].iter().all(|&b| b == b'=') && t.len() - p <= 2 && (t.len() - p) == (4 - p % 4) % 4 => &t[..p],
         Some(_) => return None,
         None => &t[..],
     };
     if t.len() % 4 == 1 {
         return None;
+    }
+    // البتات الزائدة في المجموعة الأخيرة أصفار (الصيغة القانونية)
+    if let Some(&last) = t.last() {
+        let spare = match t.len() % 4 {
+            2 => 4,
+            3 => 2,
+            _ => 0,
+        };
+        let v = B64.iter().position(|&x| x == last)? as u32;
+        if v & ((1 << spare) - 1) != 0 {
+            return None;
+        }
     }
     let mut out = Vec::with_capacity(t.len() / 4 * 3 + 2);
     for c in t.chunks(4) {

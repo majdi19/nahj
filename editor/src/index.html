@@ -7,6 +7,11 @@
 <title>مِداد</title>
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
+<!-- المفسّر والخطوط المستعملة بأول رسم بتبدأ تتنزّل مع الصفحة، مش بعد ما يخلص main.js (وإلا الكود بيبان بخط بديل وبيتبدّل) -->
+<link rel="preload" href="lang0.wasm" as="fetch" crossorigin>
+<link rel="preload" href="fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/plex-arabic-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/cascadia-400.woff2" as="font" type="font/woff2" crossorigin>
 <script>
 // المظهر المحفوظ يُطبَّق قبل أول رسم (لا وميض): الوضع، الخط، الألوان، حجم الخط وتباعد السطور
 (function () {
@@ -23,7 +28,8 @@
     r.dataset.panel = g('panel') === 'bottom' ? 'bottom' : 'side';
     var sp = +g('split'); if (sp >= 25 && sp <= 80) r.style.setProperty('--split', String(Math.round(sp)));
     var sb = +g('splitBottom'); if (sb >= 25 && sb <= 85) r.style.setProperty('--split-bottom', String(Math.round(sb)));
-    ['uiSymbols', 'uiStatus'].forEach(function (k) { if (g(k) === 'off') r.dataset[k] = 'off'; });
+    if (g('uiStatus') === 'off') r.dataset.uiStatus = 'off';
+    r.dataset.uiSymbols = g('uiSymbols') === 'off' ? 'off' : g('uiSymbols') === 'on' ? 'on' : 'auto'; // «auto»: للمس والشاشات الضيقة بس (style.css)
     r.dataset.colours = g('colours') === 'a' ? 'a' : 'b';
     var s = +g('fs'); if (s >= 14 && s <= 26) r.style.setProperty('--fs', s + 'px');
     var l = +g('lh'); if (l >= 1 && l <= 2.3) r.style.setProperty('--lh', String(Math.max(1.7, l)));
@@ -94,11 +100,11 @@
           <hr>
           <div class="step">
             <span class="sec">حجم الخط</span>
-            <span class="stepper"><button id="fs-inc" type="button" aria-label="تكبير الخط" title="Ctrl + =">+</button><output id="fs-val">18</output><button id="fs-dec" type="button" aria-label="تصغير الخط" title="Ctrl + -">−</button></span>
+            <span class="stepper"><button id="fs-dec" type="button" aria-label="تصغير الخط" title="Ctrl + -">−</button><output id="fs-val">18</output><button id="fs-inc" type="button" aria-label="تكبير الخط" title="Ctrl + =">+</button></span>
           </div>
           <div class="step">
             <span class="sec">تباعد السطور</span>
-            <span class="stepper"><button id="lh-inc" type="button" aria-label="زيادة التباعد">+</button><output id="lh-val">1.9</output><button id="lh-dec" type="button" aria-label="إنقاص التباعد">−</button></span>
+            <span class="stepper"><button id="lh-dec" type="button" aria-label="إنقاص التباعد">−</button><output id="lh-val">1.7</output><button id="lh-inc" type="button" aria-label="زيادة التباعد">+</button></span>
           </div>
           <hr>
           <div class="sec">الألوان</div>
@@ -163,7 +169,7 @@
     </header>
     <div class="out-body" id="out-body">
       <div id="out"></div>
-      <div id="empty" class="empty start-card"><p id="empty-t">اكتب برنامجك ثم اضغط «شغّل». يظهر الناتج هنا.</p><kbd dir="ltr">Ctrl + Enter</kbd>
+      <div id="empty" class="empty start-card"><p id="empty-t"></p><kbd dir="ltr">Ctrl + Enter</kbd>
         <p class="start-links"><button id="start-lesson" class="link" type="button">أول مرة تبرمج؟ ابدأ الدرس 1</button><button id="start-examples" class="link" type="button" data-cmd="examples">أمثلة</button></p></div>
       <div id="repl" class="repl" dir="rtl"><span class="repl-prompt" aria-hidden="true">جرّب سطرًا›</span><div class="repl-input"></div></div>
       <div id="more" class="more" hidden><span id="more-n"></span><button id="to-end" class="txt" type="button">إلى آخر الناتج</button></div>

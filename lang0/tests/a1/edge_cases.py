@@ -37,7 +37,6 @@ def build_rows():
     def accept(name, expr, value, add=False):
         # print the digit count of |value| and its last 20 digits (as a whole text, so the program stays small)
         s = str(abs(value))
-        prog = f"ليكن ك = {expr}\nليكن ن = نص (مطلق ك)\nاطبع طول ن\nاطبع (ن عنصر -1)\n"
         # the last 20 digits: take them with a single arithmetic expression instead of a text slice
         prog = f"ليكن ك = {expr}\nاطبع طول (نص (مطلق ك))\nاطبع (مطلق ك) % 100000000000000000000\n"
         rows.append(dict(name=name, add=add, ok=True, expect=[str(len(s)), str(abs(value) % 10**20)], prog=prog))

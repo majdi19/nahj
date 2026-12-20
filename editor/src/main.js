@@ -25,6 +25,7 @@ import { createKeymap } from './keys.js';
 import { registerCommands } from './commands.js';
 import { completeExtension, openSuggest } from './complete.js';
 import { pairsExtension } from './pairs.js';
+import { indentGuides } from './indent-guides.js';
 import { emptyHintExtension } from './empty-hint.js';
 import { initPhone, dropKeyboard, touch } from './phone.js';
 import { initTabs } from './tabs.js';
@@ -264,7 +265,7 @@ const clampSel = (sel, len) => { if (!sel) return undefined; const c = (n) => Ma
 const EXTS = [
       bidiMode.of(bidiFor(settings.state.lines)), arabicComma, suggestMode.of(settings.state.suggest ? COMPLETE : []),
       lineNumbers({ domEventHandlers: { mousedown: gutterSelect } }), multiEditing, highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), historyMode.of(history()), bracketMatching(),
-      indentUnit.of('    '), EditorState.tabSize.of(4),
+      indentUnit.of('    '), EditorState.tabSize.of(4), indentGuides,
       pairsExtension(params.get('pairs') === 'off'), emptyHintExtension(params.get('hint') === 'off', () => { try { return tabs.active?.lesson || 0; } catch { return 0; } }), // tabs بيتعرّف تحت
       nahwLanguage, diagnostics, liveValues, colourSwatches,
       blocksMode.of(settings.state.blocks ? BLOCKS : []),
@@ -445,8 +446,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // ───────────── شريط الرموز (رموز لا تُكتب بسهولة من لوحة المفاتيح فقط) ─────────────
 const SYMBOLS = [
-  { l: '*', t: 'علامة الضرب (الأساسية)' }, { l: '/', t: 'علامة القسمة (الأساسية)' }, { l: '×', t: 'علامة الضرب (بديلة)' }, { l: '÷', t: 'علامة القسمة (بديلة)' }, { l: '،', t: 'الفاصلة العربية (بين العناصر)' },
-  { l: '٫', t: 'الفاصلة العشرية' }, { l: '""', pair: '""', t: 'علامتا اقتباس' }, { l: '(', t: 'قوس مفتوح' }, { l: ')', t: 'قوس مغلق' },
+  { l: '*', t: 'علامة الضرب (الأساسية)' }, { l: '/', t: 'علامة القسمة (الأساسية)' }, { l: '×', t: 'علامة الضرب (بديلة)' }, { l: '÷', t: 'علامة القسمة (بديلة)' }, { l: '،', show: 'أ، ب', t: 'الفاصلة العربية (بين العناصر)' },
+  { l: '٫', show: '٣٫٥', t: 'الفاصلة العشرية' }, { l: '""', pair: '""', t: 'علامتا اقتباس' }, { l: '(', br: true, t: 'قوس مفتوح' }, { l: ')', br: true, t: 'قوس مغلق' },
 ];
 function insertSymbol(s) {
   view.dispatch(view.state.changeByRange((r) => {
@@ -460,7 +461,9 @@ function insertSymbol(s) {
   view.focus();
 }
 for (const s of SYMBOLS) {
-  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: s.l, title: s.t });
+  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: s.show ?? s.l, title: s.t });
+  if (s.br) b.classList.add('sym-br');
+  if (s.show) b.classList.add('sym-hint');
   b.setAttribute('aria-label', s.t);
   b.addEventListener('mousedown', (e) => e.preventDefault()); // لا نفقد المؤشر
   b.addEventListener('click', () => insertSymbol(s));
@@ -513,10 +516,13 @@ function errorItem(d, repl) {
     if (text) row.append(appendCode(el('code', 'err-src'), text));
     item.append(row);
   }
+  // الترتيب: الرسالة ← السطر ← سبب الخطأ (شرح المحرّك) ← «كيف أصلحها» بمثال واحد. مثال المحرّك (suggestion) بيبقى إلا إذا هو نفسه مثال التلميح (ما نكرره).
+  const near = d.code === 'X001' && d.line && !repl ? nearNames(d) : null; // اسم مكتوب غلط وله أسماء قريبة: كبسة بتصلّحه بدل ما يعيد المستخدم كتابته
+  if (near) item.append(nameFixes(d, near));
+  else if (d.help && !hint.ownHelp && d.code !== 'X001') item.append(el('p', 'err-help', d.help)); // X001: «كيف أصلحها» تحته بتقول نفس الإشي (مرتين ببطاقة وحدة كانت تلخبط)
   item.append(fixNode(hint));
-  if (d.help && !hint.ownHelp) item.append(el('p', 'err-help', d.help));
+  if (d.suggestion && !near && !hint.dropSuggestion && !(hint.example || '').split('\n').some((l) => l.trim() === d.suggestion.trim())) { const s = el('p', 'err-help'); s.append('مثال: ', appendCode(el('code', 'err-src'), d.suggestion)); item.append(s); }
   if (d.code === 'P039' && d.line && !repl) item.append(typoFixes(d));
-  if (d.suggestion && !hint.dropSuggestion) { const s = el('p', 'err-help'); s.append('مثال: ', appendCode(el('code', 'err-src'), d.suggestion)); item.append(s); }
   // «أرجع» جوا حلقة وبرا دالة: كبسة بتبدّلها بالكلمة المقترحة
   if (d.code === 'X019' && d.suggestion && d.line && !repl) {
     const fix = el('button', 'link', `استبدلها بـ«${d.suggestion}»`);
@@ -524,6 +530,30 @@ function errorItem(d, repl) {
     item.append(fix);
   }
   return item;
+}
+/** أسماء قريبة من اسم غير معرّف (X001): من «هل تقصد «أ» أو «ب»؟» اللي بيرجّعه المحرّك */
+function nearNames(d) {
+  const [, name] = (d.message || '').match(/«([^»]+)»/) || [];
+  const m = /هل تقصد\s+(.+?)؟/.exec(d.help || '');
+  const list = m ? [...m[1].matchAll(/«([^»]+)»/g)].map((x) => x[1]).slice(0, 3) : [];
+  return name && list.length ? { name, list } : null;
+}
+function nameFixes(d, { name, list }) {
+  const row = el('p', 'err-help err-fixes');
+  row.append('هل تقصد: ');
+  for (const near of list) {
+    const b = el('button', 'fix-btn', `«${near}»`);
+    b.type = 'button'; b.title = `صحّح «${name}» إلى «${near}» بالسطر ${d.line}`;
+    b.onclick = () => {
+      if (d.line > view.state.doc.lines) return;
+      const line = view.state.doc.line(d.line), re = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{M}\\p{N}_])`, 'u'), at = re.exec(line.text)?.index ?? -1;
+      if (at < 0) return;
+      view.dispatch({ changes: { from: line.from + at, to: line.from + at + name.length, insert: near }, selection: { anchor: line.from + at + near.length } });
+      view.focus();
+    };
+    row.append(b, ' ');
+  }
+  return row;
 }
 /** غلطة إملاء باسم جديد (P039): زر بيصلّح الاسم، وزر بيعرّفه متغيّرًا جديدًا فعلًا (بيضيف «ليكن»). */
 function typoFixes(d) {
@@ -1054,6 +1084,7 @@ if (!store.set('probe', '1')) storageState(false); // مسكّر من الأول
     }
     runBtn.disabled = false;
     syncStartCard();
+    if (!touch && (!document.activeElement || document.activeElement === document.body)) view.focus({ preventScroll: true }); // المؤشر بالمحرر من أول لحظة: الكتابة مباشرة (اللمس لا: لوحة المفاتيح بتطلع)
     window.__lang = true;
     lint();
     if (firstLaunch) runBtn.classList.add('pulse'); // نبضة وحدة: هاد الزر هو الخطوة الجاية

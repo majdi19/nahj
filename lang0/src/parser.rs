@@ -49,6 +49,10 @@
 //! | `حسب e` + `حالة P` blocks + `وإلا` block | `Match`; the `وإلا` block is an arm with `Pattern::Wildcard` |
 //! | patterns | number/string/`صح`/`خطأ` -> literal; `VARIANT` -> `Name`; `VARIANT x` / `نجاح x` / `فشل x` / `بعض x` -> `Ctor{path: [VARIANT], args: [Name x]}`; `لا شيء` -> `Name "لا_شيء"`; `_` -> `Wildcard` |
 //! | `استخدم M` | `Use{path: [M]}` |
+//! | `x[k]` (`[` glued to the value; chains: `x[i][j]`) | `Call(Name "%فهرس", [x, k])`: counted from 1, negative from the end |
+//! | `[a، b]` (`[` after a space) | `List([a, b])` |
+//! | `x[k] = v` (`x`: a name or a field of one) | `Expr(Call(Name "%ضع", [v, في: x, عند: k]))` (the built-in «ضع») |
+//! | `x[k] += v` (`-=` `*=` `/=` `%=`) | the same with `v = Binary{Add, %فهرس(x, k), v}`; a `k` that is not a literal is first kept in `Bind{%مفتاحN}` |
 //! | `انتظر N` (statement only) | `Expr(Call(Name "انتظر", [N]))`: delay in milliseconds (Arduino); elsewhere `انتظر` stays reserved (P015) |
 //! | `كل لحظة` + block | `For{var: "%لحظة", iter: Call(Name "%كل_لحظة", []), body}`: Arduino `loop()`; the simulator runs it N times (default 3, `LANG0_LOOP_N` / `--لحظات`) |
 //!
@@ -57,7 +61,7 @@
 //! | code | meaning |
 //! |------|---------|
 //! | P001 | unexpected token: expected X but found Y |
-//! | P002 | a `:` was written where "نحو" has none (headers end the line) |
+//! | P002 | a `:` was written where "نحو" has none (a body after it on the same line; a `:` ending the header line is accepted, R007) |
 //! | P003 | `=` used where a comparison was meant (or `==` where `=` was meant) |
 //! | P004 | parenthesis not closed (points at the opener) or closed with the wrong kind |
 //! | P005 | unexpected indent |
@@ -76,7 +80,7 @@
 //! | P018 | nesting too deep / expression chain too long |
 //! | P019 | (retired) |
 //! | P020 | (retired) `+=` / `-=` / `*=` / `/=` / `%=` now exist: `س += 1` is `س = س + 1` |
-//! | P021 | old-style symbol (`,` outside item lists, glued `.` field access, `[ ]` `{ }` `؟`) where "نحو" uses words (`و`, `قائمة`, `قاموس`, `حاول`) |
+//! | P021 | old-style symbol (`,` outside item lists, glued `.` field access, `{ }` `؟`) where "نحو" uses words (`و`, `قاموس`, `حاول`) |
 //! | P022 | `و` glued to the next word (`والاسم`) |
 //! | P023 | a name starting with `ال` used as if it were a function |
 //! | P024 | a keyword of the old syntax (`دالة`, `متغير`, `طابق`, `تعداد`) used as a statement |
@@ -94,6 +98,9 @@
 //! | P043 | several values after the `=` of several names (`ليكن أ و ب = 1، 2`) |
 //! | P044 | `و NAME =` with a name already visible, or a name written twice on the line |
 //! | P045 | a number written in words with its parts out of order (`math_words.rs`) |
+//! | P047 | a write inside an element of an element (`أ[1][2] = v`, a field of `ق[1]`) |
+//! | P049 | two definitions of one scope whose names differ only in hamza, ta marbuta or alef maksura (`parser/fold.rs`) |
+//! | P048 | a written position 0 or a negative one between brackets (`س[0]`, `س[-1]`): counting is from 1, nothing from the end |
 //! | P046 | a module that defines a number word as a name (`math_words.rs`; elsewhere it is the warning R005) |
 //! | P031 | a step of the pipe `ثم` with a positional argument (only prepositional ones follow the function name) |
 //! | P029 | the prose `إذا` (`متى كان`) with nothing after it: the two names used to be a call |
@@ -108,6 +115,11 @@ pub(crate) use implicit::near_names;
 pub(crate) use multi::in_target_list;
 mod inherit;
 mod nahw;
+mod upgrade;
+mod binding;
+mod fold;
+pub(crate) use binding::bit;
+pub(crate) use upgrade::Change;
 
 use crate::ast::*;
 use crate::config::{self, Kw};
@@ -154,6 +166,10 @@ pub(crate) fn late_builtin(name: &str) -> Option<&'static str> {
 }
 pub const FALLBACK_FN: &str = "%عند_الفشل";
 pub const REPEAT_VAR: &str = "%_";
+/// `x[k]`: the element of a list, dictionary or text (`Call(Name "%فهرس", [x, k])`).
+pub const INDEX_FN: &str = "%فهرس";
+/// The built-in «ضع» that `x[k] = v` calls, under a name no program can take.
+pub const PUT_HIDDEN: &str = "%ضع";
 pub const FILTER_PARAM: &str = "%ع";
 pub const NONE_NAME: &str = w!(variant.none);
 /// `انتظر N` statement (delay in milliseconds) and `كل لحظة` block (Arduino `loop()`).
@@ -163,9 +179,23 @@ pub const MOMENT_VAR: &str = "%لحظة";
 const EVERY_WORD: &str = w!(ctx.every);
 const MOMENT_WORD: &str = w!(ctx.moment);
 
+/// A ready name for a program that wanted one of the value words (always reserved) as a name.
+fn value_word_instead(k: Kw) -> Option<&'static str> {
+    Some(match k {
+        Kw::Success => "نجاح_العملية",
+        Kw::Fail => "فشل_العملية",
+        Kw::True => "قيمة_صح",
+        Kw::False => "رسالة_الخطأ",
+        Kw::List => "قائمة_العناصر",
+        Kw::Dict => "قاموس_القيم",
+        Kw::No => "الجواب_لا",
+        _ => return None,
+    })
+}
+
 /// Lex + parse a whole file.
 pub fn parse(src: &str, file: FileId) -> Result<Program, Vec<Diagnostic>> {
-    let prog = lexer::lex(src, file).and_then(|tokens| parse_with(tokens, file, Some(src))).map_err(|ds| english_hints(ds, src))?;
+    let prog = lexer::lex(src, file).and_then(|tokens| parse_with(tokens, file, Some(src))).map_err(|ds| lead_with_fix(old_rule_hint(english_hints(ds, src), src, file)))?;
     let found = valueless_names(&prog.stmts);
     if found.is_empty() {
         Ok(prog)
@@ -272,6 +302,40 @@ fn english_hints(mut ds: Vec<Diagnostic>, src: &str) -> Vec<Diagnostic> {
     ds
 }
 
+/// The first line of an error is the one that gets read: where the error already carries the corrected line or the right
+/// spelling (in `suggestion` and in the explanation), the first line says it too (`اكتب: ...`).
+fn lead_with_fix(mut ds: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    for d in ds.iter_mut() {
+        // `إذا س = 1`: the condition line with the comparison word (a header `عرّف أ س = 1` is another mistake: its line is no fix)
+        if d.code == "P003" {
+            let opens_condition = d.suggestion.as_deref().and_then(|s| s.split_whitespace().next()).map_or(false, |w| {
+                matches!(crate::config::keyword(&crate::lexer::normalize_ident(w)), Some(Kw::If | Kw::While))
+            });
+            if let (true, Some(s)) = (opens_condition, d.suggestion.clone()) {
+                d.message = format!("استعملت «=» في الشرط؛ اكتب: {s}");
+            }
+            continue;
+        }
+        if d.suggestion.as_deref().map_or(false, |s| d.message.contains(s)) {
+            continue;
+        }
+        let help = d.help.clone().unwrap_or_default();
+        let line = d.suggestion.clone().filter(|s| !s.trim().is_empty());
+        let tail = match (d.code, line) {
+            // the corrected line is quoted in the explanation, so it is the fix and not a guess
+            ("P001", Some(s)) if help.contains(&s) => Some(format!("اكتب: {s}")),
+            ("P022" | "P014", Some(s)) => Some(format!("اكتب: {s}")),
+            // `س.نص` -> `نص س`: the words, not the whole line (which may hold more dots)
+            ("P021", Some(_)) => help.split_once("اكتب «").and_then(|(_, r)| r.split_once('»')).and_then(|(now, r)| r.strip_prefix(" بدل «").and_then(|r| r.split_once('»')).map(|(was, _)| format!("اكتب «{now}» بدل «{was}»"))),
+            _ => None,
+        };
+        if let Some(t) = tail {
+            d.message = format!("{}؛ {t}", d.message.trim_end_matches('.'));
+        }
+    }
+    ds
+}
+
 /// Lex + parse, also returning the formatter edits the parser found (comparison phrases whose
 /// written form differs from the canonical one). Used by `fmt`.
 pub fn parse_with_edits(src: &str, file: FileId) -> Result<(Program, Vec<(Span, String)>), Vec<Diagnostic>> {
@@ -280,16 +344,31 @@ pub fn parse_with_edits(src: &str, file: FileId) -> Result<(Program, Vec<(Span, 
     let mut stmts = p.parse_program();
     if p.errors.is_empty() {
         inherit::expand(&mut stmts)?;
-        define_implicit(&mut stmts)?;
+        define_implicit_with(&mut stmts, false)?;
         Ok((Program { stmts }, p.edits))
     } else {
         Err(p.errors)
     }
 }
 
+/// The names of a whole program written with a spelling other than an earlier one that the same place sees (`parser/fold.rs`):
+/// (span, the earlier spelling), in source order. For the warning R011.
+pub(crate) fn spelling_variants(src: &str, file: FileId) -> Vec<(Span, String)> {
+    let Ok(mut toks) = lexer::lex(src, file) else { return vec![] };
+    let _ = math_words::front(&mut toks, &[]);
+    let aliases = aliases_of(&toks);
+    apply_aliases(&mut toks, &aliases);
+    fold::variants(&toks)
+}
+
 /// The definitions written without «ليكن» (parser/implicit.rs); the typo guard's errors, if any.
 fn define_implicit(stmts: &mut [Stmt]) -> Result<(), Vec<Diagnostic>> {
-    let errors = implicit::resolve(stmts, Vec::new());
+    define_implicit_with(stmts, true)
+}
+
+/// `assign_redeclared` false: the tree keeps every `ليكن` as written (the formatter reads the text through it).
+fn define_implicit_with(stmts: &mut [Stmt], assign_redeclared: bool) -> Result<(), Vec<Diagnostic>> {
+    let errors = implicit::resolve_with(stmts, Vec::new(), assign_redeclared);
     if errors.is_empty() {
         Ok(())
     } else {
@@ -316,7 +395,7 @@ pub fn parse_for_format(src: &str, file: FileId) -> Result<(Program, FormatInfo)
     let mut p = Parser::for_program(tokens, file, Some(src));
     let mut stmts = p.parse_program();
     if p.errors.is_empty() {
-        define_implicit(&mut stmts)?;
+        define_implicit_with(&mut stmts, false)?;
         Ok((Program { stmts }, FormatInfo { edits: p.edits, cmps: p.cmp_sites }))
     } else {
         Err(p.errors)
@@ -324,12 +403,21 @@ pub fn parse_for_format(src: &str, file: FileId) -> Result<(Program, FormatInfo)
 }
 
 /// One line of the interactive session: like `parse`, but it is a piece of a program, so no name is read as another spelling.
-pub fn parse_line(src: &str, file: FileId, known: &[String]) -> Result<Program, Vec<Diagnostic>> {
+/// `functions` and `modules`: those of the session, for the binding rule (`parser/binding.rs`).
+pub fn parse_line(src: &str, file: FileId, known: &[String], functions: Vec<(String, u64)>, modules: Vec<String>) -> Result<Program, Vec<Diagnostic>> {
     let mut tokens = lexer::lex(src, file)?;
     // a name the session already has wins over an operator word, as a name of the program does
-    let (math, errors) = math_words::front(&mut tokens, known);
+    let (math, mut errors) = math_words::front(&mut tokens, known);
+    let (canon, _, collisions) = fold::fold_names(&mut tokens, Some(src), known);
+    errors.extend(collisions);
     let mut p = Parser::new(tokens, file, Some(src));
     (p.math, p.errors) = (math, errors);
+    p.canon = std::rc::Rc::new(canon);
+    p.shows_value = true;
+    if let Some(names) = std::rc::Rc::get_mut(&mut p.names) {
+        names.user.extend(functions);
+        names.modules.extend(modules);
+    }
     let stmts = p.parse_program();
     if p.errors.is_empty() {
         Ok(Program { stmts })
@@ -388,6 +476,11 @@ struct Ctx {
     item: bool,
     /// Prepositional arguments are not collected here (they belong to an outer head).
     no_preps: bool,
+    /// No preposition at all, not even for the inner head (the start of a range, the default of a parameter).
+    closed: bool,
+    /// The value of a prepositional argument: `X عند الفشل Y` is not read inside it but after the whole application
+    /// (`ف 1 مع 2 عند الفشل 0` is `(ف 1 مع 2) عند الفشل 0`).
+    prep_arg: bool,
     /// Directly inside the parentheses of a call: every comma separates that call's arguments (`ف(ج 1، 2)`).
     listed: bool,
 }
@@ -398,12 +491,19 @@ struct Parser<'s> {
     fns: std::rc::Rc<std::collections::HashSet<String>>,
     /// Names a definition binds for itself, with the definition's byte range; see `known_functions`.
     shadowed: std::rc::Rc<Vec<(String, u32, u32)>>,
+    /// The slots of the program's definitions and its modules (`parser/binding.rs`).
+    names: std::rc::Rc<binding::Names>,
+    /// Set only while a program of 0.1 is read, to find where 0.2 differs (`parser/upgrade.rs`).
+    upgrade: Option<Box<upgrade::Upgrade>>,
     pos: usize,
     file: FileId,
     src: Option<&'s str>,
     errors: Vec<Diagnostic>,
     /// `عرّف` / `عدّل` names that start with the article: they may not be called by name (see `article_call`).
     article_defs: std::rc::Rc<Vec<Ident>>,
+    /// The names the file binds, when it imports another file (whose functions it cannot see): a name with the article that is
+    /// none of them may be a function of that file, so it is called (`article_fn`).
+    open_names: Option<std::rc::Rc<std::collections::HashSet<String>>>,
     /// Span of the last consumed non-layout token.
     last: Span,
     depth: u32,
@@ -429,6 +529,8 @@ struct Parser<'s> {
     after: Vec<(u32, Stmt)>,
     /// The names read as other words (see `aliases_of`): the text parts `{...}` follow the program.
     aliases: Vec<(String, String)>,
+    /// The canonical spelling of each name (`parser/fold.rs`): the text parts `{...}` follow the program.
+    canon: std::rc::Rc<fold::Canon>,
     /// `x!` is read as `مضروب x`, the same tree as the prose style: only in a whole program that gives the word no meaning of
     /// its own (otherwise, and in a line of the session, it is the hidden built-in, which nothing can change).
     bang_is_word: bool,
@@ -443,8 +545,17 @@ struct Parser<'s> {
     pipe_off: bool,
     /// Every comparison operator found while parsing (its span as written and which operator): for the formatter's styles.
     cmp_sites: Vec<(Span, BinOp)>,
+    /// Names the program binds to a dictionary written out (`ليكن د = قاموس ...`): a constant position 0 or a negative one is
+    /// a key there, not an error (`parse_postfix`).
+    dict_names: std::collections::HashSet<String>,
     /// The words that may stand for operators and numbers (`parser/math_words.rs`).
     math: math_words::Math,
+    /// The hidden variables made so far (the key of `x[k] += v`).
+    temps: u32,
+    /// The first token of the expression statement being read: a head written there is the whole sentence (`parser/binding.rs`).
+    stmt_start: Option<usize>,
+    /// The value of an expression statement is shown (a line of the interactive session), so no head is a whole sentence.
+    shows_value: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -533,6 +644,68 @@ fn call_expr(name: &str, name_span: Span, args: Vec<Expr>) -> Expr {
     Expr { kind: ExprKind::Call { callee: Box::new(name_expr(name, name_span)), args }, span }
 }
 
+/// An argument written after a function name: a group in parentheses unless it is one word.
+fn wrap_arg(t: &str) -> String {
+    if t.contains(' ') && !(t.starts_with('(') && t.ends_with(')')) {
+        format!("({t})")
+    } else {
+        t.to_string()
+    }
+}
+
+/// `العنصر ن من س` (with the article) is the same word as `عنصر ن من س`: the one word that starts with `ال` and may head an
+/// application. Only where it is followed by an argument and, on the same line, `من` (anywhere else it is a name as usual).
+fn article_item(toks: &mut [Token]) {
+    for i in 0..toks.len() {
+        let Tok::Ident(n) = &toks[i].tok else { continue };
+        if n != concat!("ال", w!(fn.item)) {
+            continue;
+        }
+        let arg = matches!(toks.get(i + 1).map(|t| &t.tok), Some(Tok::Int(_) | Tok::BigInt(_) | Tok::Ident(_) | Tok::LParen | Tok::Minus));
+        let from = toks[i + 1..].iter().take_while(|t| !matches!(t.tok, Tok::Newline | Tok::Eof | Tok::Indent | Tok::Dedent)).any(|t| t.tok == Tok::Kw(Kw::From));
+        if arg && from {
+            toks[i].tok = Tok::Ident(w!(fn.item).to_string());
+        }
+    }
+}
+
+/// `جزء من س من أ إلى ب` is `جزء س من أ إلى ب`: the sequence of a slice is written after its own `من` (it is the one built-in
+/// whose sequence comes first and takes `من` twice, so the first `من` is dropped before the binding rule reads the line). Only
+/// where the file does not give the name `جزء` another meaning (a function, a variable, a parameter, an imported file).
+fn slice_head(toks: &mut Vec<Token>) {
+    let slice = crate::value::fold_name(w!(fn.slice));
+    let is_slice = |t: &Token| matches!(&t.tok, Tok::Ident(n) if crate::value::fold_name(n) == slice);
+    if !toks.iter().any(is_slice) {
+        return;
+    }
+    let (bound, opaque) = bound_names(toks);
+    if opaque || bound.contains(&slice) {
+        return;
+    }
+    let mut i = 0;
+    while i + 2 < toks.len() {
+        let value = matches!(
+            toks[i + 2].tok,
+            Tok::Ident(_) | Tok::Int(_) | Tok::BigInt(_) | Tok::Float(_) | Tok::Str(_) | Tok::LParen | Tok::LBracket | Tok::Minus | Tok::Kw(Kw::True | Kw::False | Kw::List | Kw::Dict)
+        );
+        if is_slice(&toks[i]) && toks[i + 1].tok == Tok::Kw(Kw::From) && value {
+            toks.remove(i + 1);
+        }
+        i += 1;
+    }
+}
+
+/// The names that are bound to a dictionary written out, anywhere in the file (`ليكن د = قاموس ...`, `د = قاموس فارغ`).
+fn dict_names(toks: &[Token]) -> std::collections::HashSet<String> {
+    let mut out = std::collections::HashSet::new();
+    for i in 2..toks.len() {
+        if let (Tok::Kw(Kw::Dict), Tok::Assign, Tok::Ident(n)) = (&toks[i].tok, &toks[i - 1].tok, &toks[i - 2].tok) {
+            out.insert(crate::value::fold_name(n));
+        }
+    }
+    out
+}
+
 /// The function names of the file that start with the article.
 fn article_defs(toks: &[Token]) -> Vec<Ident> {
     toks.windows(2)
@@ -546,8 +719,10 @@ fn article_defs(toks: &[Token]) -> Vec<Ident> {
 /// The names that are certainly functions taking an argument: the built-ins plus `عرّف NAME PARAM...`, minus every name the
 /// file also binds as something else (variable, parameter, loop variable, lambda parameter). A name bound outside any `عرّف`
 /// loses the `NAME -3` call form in the whole file: it stays a subtraction. A name bound inside a definition (its parameters
-/// and locals) loses it inside that definition only: the second list, as (name, first byte, last byte).
-fn known_functions(toks: &[Token]) -> (std::collections::HashSet<String>, Vec<(String, u32, u32)>) {
+/// and locals) loses it inside that definition only: the second list, as (name, first byte, last byte), which holds the
+/// names of the first kind too, with the whole file as their range, and the parameters of a `عدّل`. Third: what the binding
+/// rule of prepositions needs (`parser/binding.rs`).
+fn known_functions(toks: &[Token]) -> (std::collections::HashSet<String>, Vec<(String, u32, u32)>, binding::Names) {
     let fold = |n: &str| crate::value::fold_name(n);
     let mut fns: std::collections::HashSet<String> = crate::stdlib::GLOBAL_NAMES.iter().map(|n| fold(n)).collect();
     let ident = |i: usize| match toks.get(i).map(|t| &t.tok) {
@@ -558,20 +733,72 @@ fn known_functions(toks: &[Token]) -> (std::collections::HashSet<String>, Vec<(S
     let mut bound: Vec<(String, usize)> = vec![];
     // outermost definitions: (first token, last token)
     let mut regions: Vec<(usize, usize)> = vec![];
+    let mut shadowed = vec![];
+    let mut names = binding::Names::default();
     for i in 0..toks.len() {
         match &toks[i].tok {
-            Tok::Kw(Kw::Define) => {
-                // the first parameter may be inside parentheses: `عرّف ف(أ، ب)`
-                let paren = matches!(toks.get(i + 2).map(|t| &t.tok), Some(Tok::LParen));
-                if let (Some(f), Some(_)) = (ident(i + 1), ident(i + 2 + paren as usize)) {
-                    fns.insert(f);
+            Tok::Kw(Kw::Use) => {
+                if let Some(Tok::Ident(m)) = toks.get(i + 1).map(|t| &t.tok) {
+                    names.modules.push(m.clone());
                 }
-                let mut j = i + 2;
-                while j < toks.len() && !matches!(toks[j].tok, Tok::Newline | Tok::Eof) {
-                    bound.extend(ident(j).map(|n| (n, j)));
+            }
+            Tok::Kw(Kw::Either) => {
+                // the variants: after the word (and after each `أو`) on its line, or at the start of each line of the indented block
+                let vertical = matches!(toks.get(i + 1).map(|t| &t.tok), Some(Tok::Newline));
+                let mut depth = 0usize;
+                let mut j = i + 1;
+                while j < toks.len() && !matches!(toks[j].tok, Tok::Eof) {
+                    match toks[j].tok {
+                        Tok::Indent => depth += 1,
+                        Tok::Dedent => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        Tok::Newline if !vertical => break,
+                        Tok::Ident(_) => {
+                            let prev = &toks[j - 1].tok;
+                            if if vertical { depth == 1 && matches!(prev, Tok::Indent | Tok::Newline) } else { matches!(prev, Tok::Kw(Kw::Either | Kw::Or)) } {
+                                names.variants.extend(ident(j));
+                            }
+                        }
+                        _ => {}
+                    }
                     j += 1;
                 }
-                if regions.last().map_or(true, |r| i > r.1) {
+            }
+            Tok::Kw(k @ (Kw::Define | Kw::Modify)) => {
+                let define = *k == Kw::Define;
+                // the first parameter may be inside parentheses: `عرّف ف(أ، ب)`
+                let paren = matches!(toks.get(i + 2).map(|t| &t.tok), Some(Tok::LParen));
+                if let (true, Some(f), Some(_)) = (define, ident(i + 1), ident(i + 2 + paren as usize)) {
+                    fns.insert(f);
+                }
+                let mut slots = 0;
+                let mut order: Vec<Kw> = vec![];
+                let mut params = vec![];
+                let mut j = i + 2;
+                while j < toks.len() && !matches!(toks[j].tok, Tok::Newline | Tok::Eof) {
+                    match toks[j].tok {
+                        Tok::Kw(k) if is_prep(k) => {
+                            slots |= bit(k);
+                            order.push(k);
+                        }
+                        Tok::Comma => slots |= bit(Kw::With),
+                        _ => {}
+                    }
+                    params.extend(ident(j).map(|n| (n, j)));
+                    j += 1;
+                }
+                if let Some(f) = ident(i + 1) {
+                    if !define {
+                        names.commands.push(f.clone());
+                    }
+                    names.user_order.push((f.clone(), order));
+                    names.user.push((f, slots));
+                }
+                if !define || regions.last().map_or(true, |r| i > r.1) {
                     let mut depth = 0usize;
                     while j + 1 < toks.len() {
                         match toks[j + 1].tok {
@@ -588,7 +815,14 @@ fn known_functions(toks: &[Token]) -> (std::collections::HashSet<String>, Vec<(S
                     while last > i && matches!(toks[last].tok, Tok::Newline | Tok::Indent | Tok::Dedent | Tok::Eof) {
                         last -= 1;
                     }
-                    regions.push((i, last));
+                    if define {
+                        regions.push((i, last));
+                    } else {
+                        shadowed.extend(params.drain(..).map(|(n, _)| (n, toks[i].span.start, toks[last].span.end)));
+                    }
+                }
+                if define {
+                    bound.append(&mut params);
                 }
             }
             Tok::Kw(Kw::Let | Kw::Const | Kw::For) => bound.extend(ident(i + 1).map(|n| (n, i + 1))),
@@ -599,16 +833,47 @@ fn known_functions(toks: &[Token]) -> (std::collections::HashSet<String>, Vec<(S
             _ => {}
         }
     }
-    let mut shadowed = vec![];
     for (name, at) in bound {
         match regions.iter().find(|r| r.0 <= at && at <= r.1) {
             Some(r) => shadowed.push((name, toks[r.0].span.start, toks[r.1].span.end)),
             None => {
                 fns.remove(&name);
+                shadowed.push((name, 0, u32::MAX));
             }
         }
     }
-    (fns, shadowed)
+    (fns, shadowed, names)
+}
+
+/// A program of 0.1 read by its own rule, and the places where 0.2 reads it differently, in the order of the text
+/// (`parser/upgrade.rs`).
+pub(crate) fn old_parse(src: &str, file: FileId) -> Result<(Vec<Stmt>, Vec<Change>), Vec<Diagnostic>> {
+    let tokens = lexer::lex(src, file)?;
+    let mut p = Parser::for_program(tokens, file, Some(src));
+    p.upgrade = Some(Default::default());
+    let stmts = p.parse_program();
+    if !p.errors.is_empty() {
+        return Err(p.errors);
+    }
+    let mut found = p.upgrade.map(|u| u.found).unwrap_or_default();
+    crate::small_sort::sort_small(&mut found, |a, b| (a.start, a.end).cmp(&(b.start, b.end)));
+    Ok((stmts, found))
+}
+
+/// An error in a line that 0.1 read differently: say so, and how to upgrade.
+#[cold]
+fn old_rule_hint(mut ds: Vec<Diagnostic>, src: &str, file: FileId) -> Vec<Diagnostic> {
+    if !upgrade::DETECT {
+        return ds;
+    }
+    if let (Some(d), Ok((_, found))) = (ds.first_mut(), old_parse(src, file)) {
+        let line = |at: u32| src.as_bytes().iter().take(at as usize).filter(|b| **b == 10).count();
+        if found.iter().any(|c| line(c.start) == line(d.span.start)) {
+            let hint = "قاعدة ربط حروف الجر تغيّرت في نهج 0.2: إذا كان البرنامج مكتوبًا لنهج 0.1 فشغّل «نسّق --ترقية».";
+            d.help = Some(d.help.take().map_or_else(|| hint.to_string(), |h| format!("{h} {hint}")));
+        }
+    }
+    ds
 }
 
 /// The names a program may give a meaning to, folded (conservative: more than the real scopes, wherever the name could be
@@ -704,6 +969,7 @@ impl<'s> Parser<'s> {
         let (math, errors) = math_words::front(&mut toks, &[]);
         let aliases = aliases_of(&toks);
         apply_aliases(&mut toks, &aliases);
+        let (canon, edits, collisions) = fold::fold_names(&mut toks, src, &[]);
         let bound = bound_names(&toks).0;
         let has = |w: &str| bound.contains(&crate::value::fold_name(w));
         let owns_word = |w: &str| has(w) || has(&format!("ال{w}"));
@@ -713,6 +979,9 @@ impl<'s> Parser<'s> {
         let pipe_off = lexer::then_is_a_name(&toks);
         let mut p = Parser::new(toks, file, src);
         (p.math, p.errors) = (math, errors);
+        p.errors.extend(collisions);
+        p.edits.extend(edits);
+        p.canon = std::rc::Rc::new(canon);
         p.pipe_off = pipe_off;
         p.aliases = aliases;
         p.steps_off = steps_off;
@@ -721,6 +990,9 @@ impl<'s> Parser<'s> {
         let fact = wn!(lib.math.factorial);
         let owns = [fact.to_string(), format!("ال{fact}")].iter().any(|w| bound_here.contains(&crate::value::fold_name(w)));
         p.bang_is_word = !opaque && !owns;
+        if opaque {
+            p.open_names = Some(std::rc::Rc::new(bound_here.clone()));
+        }
         let on = if cfg!(nahw) { config::nahw() } else { Default::default() };
         if on != Default::default() {
             let (bound, opaque) = bound_names(&p.toks);
@@ -743,14 +1015,23 @@ impl<'s> Parser<'s> {
             toks.push(Token { tok: Tok::Eof, span: Span { file, start: end, end } });
         }
         let first = toks[0].span;
-        let (fns, shadowed) = known_functions(&toks);
-        let (fns, shadowed) = (std::rc::Rc::new(fns), std::rc::Rc::new(shadowed));
+        article_item(&mut toks);
+        slice_head(&mut toks);
+        let dict_names = dict_names(&toks);
+        let (fns, shadowed, names) = known_functions(&toks);
+        let (fns, shadowed, names) = (std::rc::Rc::new(fns), std::rc::Rc::new(shadowed), std::rc::Rc::new(names));
         let article_defs = std::rc::Rc::new(article_defs(&toks));
         Parser {
             article_defs,
+            open_names: None,
             toks,
             fns,
             shadowed,
+            names,
+            upgrade: None,
+            temps: 0,
+            stmt_start: None,
+            shows_value: false,
             pos: 0,
             file,
             src,
@@ -772,12 +1053,14 @@ impl<'s> Parser<'s> {
             live_defs: vec![],
             after: vec![],
             aliases: vec![],
+            canon: Default::default(),
             fn_depth: 0,
             loop_depth: 0,
             fn_word_taken: false,
             steps_off: [false; 4],
             bang_is_word: false,
             cmp_sites: vec![],
+            dict_names,
             math: Default::default(),
         }
     }
@@ -850,8 +1133,8 @@ impl<'s> Parser<'s> {
     fn too_deep(&mut self) -> Abort {
         let sp = self.cur_span();
         self.error(
-            Diagnostic::error("P018", sp, "الكود متداخل أكثر من اللازم.")
-                .with_help("قسّم التعبير الطويل على أسطر، وضع كل جزء في متغير باسمه."),
+            Diagnostic::error("P018", sp, "التعبير طويل جدًا، وفيه أقواس كثيرة بعضها داخل بعض.")
+                .with_help("قسّم التعبير إلى أسطر، وضع كل جزء في متغير له اسم."),
         )
     }
 
@@ -890,12 +1173,101 @@ impl<'s> Parser<'s> {
         let a = self.line_start(end)?;
         Some(s.get(a..end as usize)?.trim().to_string())
     }
+    /// `ف 1 2` for a function of the program that takes `مع`: the call with the preposition the next argument needs.
+    #[cold]
+    fn missing_prep_call(&self, found: &Tok) -> Option<(String, String)> {
+        if !matches!(found, Tok::Int(_) | Tok::BigInt(_) | Tok::Float(_) | Tok::Str(_) | Tok::Ident(_) | Tok::LParen) {
+            return None;
+        }
+        let at = self.toks.get(self.pos)?.span.start;
+        // the head: the nearest name before the cursor, on this line, that is a function of the program
+        let mut used = 0;
+        let mut i = self.pos;
+        while i > 0 {
+            i -= 1;
+            let t = &self.toks[i];
+            if matches!(t.tok, Tok::Newline | Tok::Indent | Tok::Dedent) {
+                return None;
+            }
+            match &t.tok {
+                Tok::Kw(k) if is_prep(*k) => used += 1,
+                Tok::Ident(n) => {
+                    let folded = crate::value::fold_name(n);
+                    if let Some((_, order)) = self.names.user_order.iter().find(|(f, _)| *f == folded) {
+                        let prep = order.get(used).map_or(w!(kw.with), |k| kw_name(*k));
+                        let line = self.line_with(at, at, &format!("{prep} "))?;
+                        return Some((n.clone(), line));
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// The dot at the cursor, written between a name and a name stuck to it (`س.اسم`, `س.طريقة()`, `س.طريقة(1، 2)`, `س.أ.ب`):
+    /// the text as written, the text in Nahj's order, and the whole line with the one replaced by the other.
+    fn dot_fix(&self) -> Option<(String, String, String)> {
+        let at = |i: usize| self.toks.get(i);
+        let glued = |a: usize, b: usize| at(a).zip(at(b)).map_or(false, |(x, y)| x.span.end == y.span.start);
+        let first = self.pos.checked_sub(1)?;
+        let Some(Tok::Ident(object)) = at(first).map(|t| &t.tok) else { return None };
+        let mut now = object.clone();
+        let (mut i, mut last) = (self.pos, first);
+        while matches!(at(i).map(|t| &t.tok), Some(Tok::Dot)) && glued(last, i) && glued(i, i + 1) {
+            let Some(Tok::Ident(field)) = at(i + 1).map(|t| &t.tok) else { break };
+            last = i + 1;
+            i += 2;
+            // `(...)` stuck to the name: the arguments of a method
+            if matches!(at(i).map(|t| &t.tok), Some(Tok::LParen)) && glued(last, i) {
+                let mut depth = 0usize;
+                let mut j = i;
+                while let Some(t) = at(j) {
+                    match t.tok {
+                        Tok::LParen => depth += 1,
+                        Tok::RParen => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        Tok::Newline | Tok::Eof => return None,
+                        _ => {}
+                    }
+                    j += 1;
+                }
+                at(j)?;
+                let inner = self.src?.get(at(i)?.span.end as usize..at(j)?.span.start as usize)?.trim();
+                now = if inner.is_empty() { format!("{field} {}", wrap_arg(&now)) } else { format!("{field}({now}، {inner})") };
+                last = j;
+                i = j + 1;
+            } else {
+                now = format!("{field} {}", wrap_arg(&now));
+            }
+        }
+        if last == first {
+            return None;
+        }
+        let (a, b) = (at(first)?.span.start, at(last)?.span.end);
+        let was = self.src?.get(a as usize..b as usize)?.to_string();
+        let line = self.line_with(a, b, &now)?;
+        Some((was, now, line))
+    }
+
     /// Whole line containing `off`, trimmed.
     fn whole_line(&self, off: u32) -> Option<String> {
         let s = self.src?;
         let a = self.line_start(off)?;
         let b = self.line_end(off)?;
         Some(s.get(a..b)?.trim().to_string())
+    }
+    /// The line containing `start`, trimmed, with the text from `start` to `end` replaced by `new`.
+    fn line_with(&self, start: u32, end: u32, new: &str) -> Option<String> {
+        let s = self.src?;
+        let a = self.line_start(start)?;
+        let b = self.line_end(end)?;
+        let line = format!("{}{}{}", s.get(a..start as usize)?, new, s.get(end as usize..b)?);
+        Some(line.trim().to_string())
     }
     fn text_of(&self, sp: Span) -> Option<&'s str> {
         self.src?.get(sp.start as usize..sp.end as usize)
@@ -982,11 +1354,17 @@ impl<'s> Parser<'s> {
                 .with_help(concat!("العنوان (", w!(kw.if), "، ", w!(kw.while), "، ", w!(kw.for), "، ", w!(kw.define), "، ", w!(kw.type), "، ", w!(kw.match), "...) ينتهي دون نقطتين، ويبدأ الجسم في السطر التالي بإزاحة أربع مسافات.")),
             Tok::Comma => Diagnostic::error("P021", sp, "لا تُستعمل الفاصلة في هذه الصياغة.")
                 .with_help(concat!("افصل بين العناصر بكلمة «", w!(kw.and), "»: ", w!(kw.say), " \"أ\" ", w!(kw.and), " \"ب\"، أو ", w!(kw.list), " 1 ", w!(kw.and), " 2 ", w!(kw.and), " 3.")),
-            Tok::Dot => Diagnostic::error("P021", sp, "لا تُستعمل النقطة للوصول إلى الحقول في هذه الصياغة.")
-                .with_help("اكتب اسم الحقل قبل الكائن دون نقطة، مثل علامة الطالب بدل الطالب.علامة. وللوحدات استخدم اسم الدالة مباشرة."),
-            Tok::LBracket | Tok::RBracket => Diagnostic::error("P021", sp, "لا تُستعمل الأقواس المربعة في هذه الصياغة.")
-                .with_help(concat!("للقوائم اكتب ", w!(kw.list), " 1 ", w!(kw.and), " 2 ", w!(kw.and), " 3. ولعنصر بموقع معين اكتب ", w!(fn.item), " 2 ", w!(kw.from), " القائمة."))
-                .with_suggestion(concat!(w!(kw.list), " 1 ", w!(kw.and), " 2 ", w!(kw.and), " 3")),
+            Tok::Dot => {
+                let d = Diagnostic::error("P021", sp, "لا تُستعمل النقطة للوصول إلى الحقول في هذه الصياغة.")
+                    .with_help("اكتب اسم الحقل قبل الكائن دون نقطة، مثل علامة الطالب بدل الطالب.علامة. وللوحدات استخدم اسم الدالة مباشرة.");
+                match self.dot_fix() {
+                    // the line again with the writer's own names: `س.اسم` is `اسم س`, `س.طريقة(1)` is `طريقة(س، 1)`
+                    Some((was, now, line)) => d
+                        .with_help(format!("في نهج يأتي اسم الحقل أو الطريقة قبل الكائن دون نقطة: اكتب «{now}» بدل «{was}». وللوحدات استخدم اسم الدالة مباشرة."))
+                        .with_suggestion(line),
+                    None => d,
+                }
+            }
             Tok::LBrace | Tok::RBrace => Diagnostic::error("P021", sp, "لا تُستعمل الأقواس المعقوفة في هذه الصياغة.")
                 .with_help(concat!("للقواميس اكتب ", w!(kw.dict), " \"أ\" ", w!(ctx.is), " 1 ", w!(kw.and), " \"ب\" ", w!(ctx.is), " 2."))
                 .with_suggestion(concat!(w!(kw.dict), " \"أ\" ", w!(ctx.is), " 1 ", w!(kw.and), " \"ب\" ", w!(ctx.is), " 2")),
@@ -1007,12 +1385,21 @@ impl<'s> Parser<'s> {
             }
             _ => {
                 let d = Diagnostic::error("P001", sp, format!("كان المتوقع {expected}، والموجود {}.", describe(&found)));
+                if expected.starts_with("نهاية السطر") {
+                    if let Some((head, line)) = self.missing_prep_call(&found) {
+                        let d = d
+                            .with_help(format!("الوسيط الثاني في نداء «{head}» يسبقه حرف جر، لا مسافة. اكتب: {line}"))
+                            .with_suggestion(line);
+                        return self.error(d);
+                    }
+                }
                 match &found {
                     Tok::Newline | Tok::Eof | Tok::Dedent => d.with_help("السطر غير مكتمل. إن أردت متابعة قيمة طويلة في السطر التالي، فضعها كاملة بين قوسين ( )."),
                     Tok::Indent => d.with_help(concat!("توجد مسافة بادئة هنا. لا تبدأ الإزاحة إلا بعد سطر عنوان (", w!(kw.if), "، ", w!(kw.while), "، ", w!(kw.define), "...).")),
-                    // `ضع ن * 1000 في م`: a sum given to a function needs its brackets
+                    // a preposition no head before it takes: `ضع ن * 1000 في م` is fine (the head takes `في`), but a sentence inside a
+                    // larger expression has to be closed by brackets (`(أضف س إلى ق) + 1`)
                     Tok::Kw(k) if expected.starts_with("نهاية السطر") && is_prep(*k) => {
-                        d.with_help(format!("إذا سبق «{0}» تعبير حسابي، فضعه بين قوسين مثل {fn_put} (ن * 1000) {kw_in} م {kw_at} 1، {fn_append} (2 + 3) {kw_to} ق.", kw_name(*k), fn_put = w!(fn.put), kw_in = w!(kw.in), kw_at = w!(kw.at), fn_append = w!(fn.append), kw_to = w!(kw.to)))
+                        d.with_help(format!("لا يوجد قبل «{0}» رأس يأخذها. الحساب قبل حرف الجر يُقرأ وسيطًا إذا كان الرأس يأخذ هذا الحرف مثل {fn_put} ن * 1000 {kw_in} م {kw_at} 1. وإذا كان قبلها نداء داخل تعبير فضعه بين قوسين مثل ({fn_append} س {kw_to} ق) + 1، أو ضع الوسيط بين قوسين مثل {fn_append} (2 + 3) {kw_to} ق.", kw_name(*k), fn_put = w!(fn.put), kw_in = w!(kw.in), kw_at = w!(kw.at), fn_append = w!(fn.append), kw_to = w!(kw.to)))
                     }
                     Tok::Kw(k) => d.with_help(format!("«{}» كلمة محجوزة لاستعمال خاص. لا تصلح هنا.", kw_name(*k))),
                     _ => d.with_help("راجع ما كتبت قبل هذا الموضع، فقد يكون فيه نقص أو زيادة."),
@@ -1038,10 +1425,16 @@ impl<'s> Parser<'s> {
             Diagnostic::error("P015", sp, format!("«{name}» كلمة محجوزة لميزات مستقبلية. لا تصلح هنا."))
                 .with_help("هذه الكلمة محجوزة للمستقبل. استعمل اسمًا آخر في هذه النسخة.")
         } else {
-            Diagnostic::error("P014", sp, format!("«{name}» كلمة محجوزة ولا تصلح اسمًا."))
+            let other = value_word_instead(k).map_or_else(|| format!("{name}_جديد"), str::to_string);
+            let d = Diagnostic::error("P014", sp, format!("«{name}» كلمة محجوزة ولا تصلح اسمًا."))
                 .with_help(format!(
-                    "لـ«{name}» معنى خاص في اللغة. اختر اسمًا آخر، أو أضف كلمة إليه (مثلًا {name}_جديد)."
-                ))
+                    "لـ«{name}» معنى خاص في اللغة. اختر اسمًا آخر، أو أضف كلمة إليه (مثلًا {other})."
+                ));
+            // the line with the other name, where the writer's own words stay
+            match self.line_with(sp.start, sp.end, &other) {
+                Some(line) => d.with_suggestion(line),
+                None => d,
+            }
         };
         self.error(d)
     }
@@ -1066,13 +1459,13 @@ impl<'s> Parser<'s> {
         let Some(&(open, ospan)) = self.brackets.last() else {
             return self.unexpected("قيمة");
         };
-        let want = ')';
+        let want = if open == '[' { ']' } else { ')' };
         let other_closer = matches!(found, Tok::RParen | Tok::RBracket | Tok::RBrace) && &found != closer;
         if other_closer {
             let got = tok_symbol(&found).unwrap_or("?");
             let d = Diagnostic::error("P004", fspan, format!("أُغلق القوس «{open}» بـ«{got}» بدل «{want}»."))
                 .with_label(ospan, format!("هنا فُتح القوس «{open}»"))
-                .with_help("أغلق القوس «(» بـ«)». لا توجد أقواس أخرى في هذه الصياغة.");
+                .with_help(format!("أغلق القوس «{open}» بـ«{want}»."));
             return self.error(d);
         }
         let stmt_kw = matches!(
@@ -1098,7 +1491,7 @@ impl<'s> Parser<'s> {
             }
             return self.error(d);
         }
-        self.unexpected("«)» لإغلاق القوس")
+        self.unexpected(if want == ']' { "«]» لإغلاق القوس" } else { "«)» لإغلاق القوس" })
     }
 
     // ----- recovery ---------------------------------------------------------
@@ -1494,16 +1887,21 @@ impl<'s> Parser<'s> {
 
     /// End of a header line: reports a leftover `:` (soft) or `=` (hard), then the block follows.
     fn expect_block_start(&mut self) -> PResult<()> {
+        // a `:` that ends the header line is accepted (the warning R007 of `lint.rs` says so; the formatter removes it)
+        if self.at(&Tok::Colon) && self.peek_at(1) == &Tok::Newline {
+            let colon = self.cur_span();
+            self.edits.push((Span::new(colon.file, self.last.end as usize, colon.end as usize), String::new()));
+            self.bump();
+            return Ok(());
+        }
         if self.at(&Tok::Colon) {
             let sp = self.cur_span();
-            let mut d = Diagnostic::error("P002", sp, "لا حاجة إلى النقطتين «:» في آخر العنوان.")
-                .with_help(concat!("في هذه الصياغة، العنوان (", w!(kw.if), "، ", w!(kw.else), "، ", w!(kw.while), "، ", w!(kw.repeat), "، ", w!(kw.for), "، ", w!(kw.define), "، ", w!(kw.type), "، ", w!(kw.match), "، ", w!(kw.case), ") ينتهي دون نقطتين، ويبدأ الجسم في السطر التالي بإزاحة أربع مسافات."));
+            let mut d = Diagnostic::error("P002", sp, "لا يُكتب الجسم بعد النقطتين «:» في السطر نفسه.")
+                .with_help(concat!("العنوان (", w!(kw.if), "، ", w!(kw.else), "، ", w!(kw.while), "، ", w!(kw.repeat), "، ", w!(kw.for), "، ", w!(kw.define), "، ", w!(kw.type), "، ", w!(kw.match), "، ", w!(kw.case), ") يُكتب وحده في سطره، ويبدأ الجسم في السطر التالي بإزاحة أربع مسافات."));
             if let Some(line) = self.line_until(self.last.end) {
                 d = d.with_suggestion(line);
             }
-            self.errors.push(d);
-            self.bump();
-            return Ok(());
+            return Err(self.error(d));
         }
         if self.at(&Tok::Assign) {
             return Err(self.assign_for_eq());
@@ -1543,10 +1941,22 @@ impl<'s> Parser<'s> {
     #[inline(never)]
     fn chained_assign(&mut self) -> Abort {
         let sp = self.cur_span();
-        self.error(
-            Diagnostic::error("P001", sp, "كان المتوقع نهاية السطر، والموجود علامة «=».")
-                .with_help("الإسناد المتسلسل (أ = ب = 3) غير مدعوم. اكتب كل إسناد في سطر مستقل."),
-        )
+        let d = Diagnostic::error("P001", sp, "كان المتوقع نهاية السطر، والموجود علامة «=».");
+        // `ف 1 مع لقب = "x"`: the preposition is the name of the argument in Nahj, so the value follows it directly
+        let named = self.pos.checked_sub(2).and_then(|p| match (&self.toks[p].tok, &self.toks[p + 1].tok) {
+            (Tok::Kw(k), Tok::Ident(_)) if is_prep(*k) => Some(p + 1),
+            _ => None,
+        });
+        if let (Some(name_at), Some(value)) = (named, self.toks.get(self.pos + 1)) {
+            let (a, b) = (self.toks[name_at].span.start, value.span.start);
+            if let Some(line) = self.line_with(a, b, "") {
+                let d = d
+                    .with_help(format!("حرف الجر هو اسم الوسيط في نهج، فلا يُكتب اسم ولا «=» قبل القيمة. اكتب القيمة بعد حرف الجر مباشرة: {line}"))
+                    .with_suggestion(line);
+                return self.error(d);
+            }
+        }
+        self.error(d.with_help("الإسناد المتسلسل (أ = ب = 3) غير مدعوم. اكتب كل إسناد في سطر مستقل."))
     }
 
     /// `=` found where a condition ended: the user probably meant a comparison.
@@ -1583,7 +1993,7 @@ impl<'s> Parser<'s> {
         let ends = |n: usize| matches!(self.peek_at(n), Tok::Newline | Tok::Eof | Tok::Dedent | Tok::Kw(Kw::Else));
         // the operand: one token, or a negative number
         let number = |n: usize| matches!(self.peek_at(n), Tok::Int(_) | Tok::BigInt(_) | Tok::Float(_));
-        let value = |n: usize| (operand(n) && ends(n + 1)) || (matches!(self.peek_at(n), Tok::Minus) && number(n + 1) && ends(n + 2));
+        let value = |n: usize| (operand(n) && ends(self.after_indexes(n + 1))) || (matches!(self.peek_at(n), Tok::Minus) && number(n + 1) && ends(n + 2));
         let shape = (ends(2) && matches!(op, BinOp::Add | BinOp::Sub)) || value(2) || (self.ident_is(2, BY_LETTER) && value(3));
         (!self.steps_off[k] && matches!(self.peek_at(1), Tok::Ident(_)) && shape).then_some(op)
     }
@@ -1849,6 +2259,7 @@ impl<'s> Parser<'s> {
         if multi::is_target_list(&self.toks, self.pos) {
             return self.parse_target_list();
         }
+        self.stmt_start = (!self.shows_value).then_some(self.pos);
         let target = self.parse_expr()?;
         let compound = match self.peek() {
             Tok::PlusAssign => Some(BinOp::Add),
@@ -1858,6 +2269,9 @@ impl<'s> Parser<'s> {
             Tok::PercentAssign => Some(BinOp::Mod),
             _ => None,
         };
+        if (compound.is_some() || self.at(&Tok::Assign)) && through_element(&target) {
+            return self.parse_element_write(target, compound);
+        }
         if let Some(op) = compound {
             // `س += e` is `س = س + (e)`: the target is a plain name or a chain of fields, with no call in it that could
             // have an effect, so reading it twice is the same as evaluating it once
@@ -1887,6 +2301,79 @@ impl<'s> Parser<'s> {
         let value = self.parse_expr()?;
         let span = target.span.to(value.span);
         Ok(Stmt { kind: StmtKind::Assign { target, op: AssignOp::Set, value }, span })
+    }
+
+    /// `x[k] = v` / `x[k] op= v` (the cursor is on the sign): «ضع» on the variable (or field) `x`. In `op=` the key is
+    /// computed once: one that is not written as a literal is first kept in a hidden variable.
+    #[inline(never)]
+    fn parse_element_write(&mut self, target: Expr, op: Option<BinOp>) -> PResult<Stmt> {
+        let Some((place, key)) = element_of(&target) else { return Err(self.nested_write(target.span)) };
+        if through_element(place) {
+            return Err(self.nested_write(target.span));
+        }
+        if !is_place(place) {
+            return Err(self.bad_target(&target));
+        }
+        let (place, mut key) = (place.clone(), key.clone());
+        self.bump();
+        let rhs = self.parse_expr()?;
+        let span = target.span.to(rhs.span);
+        let mut first = None;
+        let value = match op {
+            None => rhs,
+            Some(op) => {
+                if !is_literal(&key) {
+                    // the file id keeps the lines of one interactive session apart
+                    let name = ident_at(&format!("%مفتاح{}.{}", self.file.0, self.temps), key.span);
+                    self.temps += 1;
+                    let at = key.span;
+                    let kept = name_expr(&name.name, at);
+                    let value = std::mem::replace(&mut key, kept);
+                    // not at the name's start: `implicit.rs` reads that as the `و NAME =` form
+                    first = Some(Stmt { span: target.span, kind: StmtKind::Bind { mutable: false, name, ty: None, value } });
+                }
+                let old = Expr {
+                    kind: ExprKind::Call {
+                        callee: Box::new(name_expr(INDEX_FN, target.span)),
+                        args: vec![Arg { name: None, value: place.clone() }, Arg { name: None, value: key.clone() }],
+                    },
+                    span: target.span,
+                };
+                Expr { span, kind: ExprKind::Binary { op, left: Box::new(old), right: Box::new(rhs) } }
+            }
+        };
+        let args = vec![
+            Arg { name: None, value },
+            Arg { name: Some(ident_at(kw_name(Kw::In), place.span)), value: place },
+            Arg { name: Some(ident_at(kw_name(Kw::At), key.span)), value: key },
+        ];
+        let put = Expr { kind: ExprKind::Call { callee: Box::new(name_expr(PUT_HIDDEN, target.span)), args }, span };
+        let put = Stmt { kind: StmtKind::Expr(put), span };
+        match first {
+            Some(first) => {
+                self.pending.push(put);
+                Ok(first)
+            }
+            None => Ok(put),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn nested_write(&mut self, sp: Span) -> Abort {
+        self.error(
+            Diagnostic::error("P047", sp, "لا يمكنك الكتابة داخل عنصر داخل عنصر مباشرةً: خذ العنصر في متغير، وعدّله، ثم أعده إلى مكانه.")
+                .with_help(concat!("مثلًا: ", w!(kw.let), " صف = ج[2]، ثم صف[1] = 30، ثم ج[2] = صف")),
+        )
+    }
+
+    /// The line ended inside a bracket: the error of the closer it wants (out of line: this sits on every level of a deep
+    /// program).
+    #[cold]
+    #[inline(never)]
+    fn open_bracket_err(&mut self) -> Abort {
+        let closer = if self.brackets.last().map_or(false, |b| b.0 == '[') { Tok::RBracket } else { Tok::RParen };
+        self.bracket_err(&closer)
     }
 
     #[cold]
@@ -1930,10 +2417,9 @@ impl<'s> Parser<'s> {
             _ => return Ok(()),
         };
         let sp = self.cur_span();
-        Err(self.error(
-            Diagnostic::error("P024", sp, format!("«{w}» من الصياغة القديمة. استعمل «{new}» هنا."))
-                .with_help(format!("في الصياغة الجديدة استبدل «{w}» بـ«{new}» دون أقواس أو نقطتين. راجع أمثلة الصياغة.")),
-        ))
+        let d = Diagnostic::error("P024", sp, format!("«{w}» من الصياغة القديمة. استعمل «{new}» هنا."))
+            .with_help(format!("في الصياغة الجديدة استبدل «{w}» بـ«{new}» دون أقواس أو نقطتين. راجع أمثلة الصياغة."));
+        Err(self.error(d))
     }
 
     // `إذا شرط` / `وإلا إذا شرط` / `وإلا`
@@ -2056,7 +2542,7 @@ impl<'s> Parser<'s> {
         let sp = self.cur_span();
         let w = self.text_of(sp).unwrap_or(w!(kw.then_return)).to_string();
         self.error(
-            Diagnostic::error("P026", sp, format!("تأتي «{w}» بعد شرط «{kw_if}» في السطر نفسه فقط.", kw_if = w!(kw.if)))
+            Diagnostic::error("P026", sp, format!("الكلمة «{w}» لا تأتي إلا بعد شرط «{kw_if}» في السطر نفسه.", kw_if = w!(kw.if)))
                 .with_help(concat!("تختصر فاء الجواب كتلة من سطر واحد مثل «", w!(kw.if), " الباقي ", w!(kw.equals), " 0 ", w!(kw.then_return), " ", w!(kw.true), "». الكلمات الأربع المسموح بها: ", w!(kw.then_return), "، ", w!(kw.then_break), "، ", w!(kw.then_continue), "، ", w!(kw.then_say), "."))
                 .with_suggestion(concat!(w!(kw.if), " الشرط ", w!(kw.then_return), " القيمة")),
         )
@@ -2127,7 +2613,7 @@ impl<'s> Parser<'s> {
             self.parse_expr()?
         } else if self.at_kw(Kw::From) {
             let from_sp = self.bump().span;
-            let a = self.with_ctx(Ctx { no_preps: true, ..Ctx::default() }, |p| p.parse_additive())?;
+            let a = self.with_ctx(Ctx { no_preps: true, closed: true, ..Ctx::default() }, |p| p.parse_additive())?;
             let down = self.at_kw(Kw::Down);
             if down {
                 self.bump();
@@ -2222,14 +2708,17 @@ impl<'s> Parser<'s> {
             let pname = self.expect_ident(after)?;
             let default = if self.at(&Tok::Assign) {
                 self.bump();
-                Some(self.with_ctx(Ctx { no_preps: true, ..Ctx::default() }, |p| p.parse_additive())?)
+                Some(self.with_ctx(Ctx { no_preps: true, closed: true, ..Ctx::default() }, |p| p.parse_additive())?)
             } else {
                 None
             };
             params.push(Param { prep: Some(kw_name(k).to_string()), name: pname, ty: None, default });
             self.chain_guard(params.len())?;
         }
-        // `عرّف جمع أ و ب`: `و` separates values elsewhere, not parameters
+        // `عرّف جمع أ و ب`: `و` separates values elsewhere, not parameters; `عرّف قسمة س ص`: a parameter needs its preposition
+        if !paren && !params.is_empty() && (self.at_kw(Kw::And) || matches!(self.peek(), Tok::Ident(_))) {
+            return Err(self.param_without_prep(&name, &params));
+        }
         if self.at_kw(Kw::And) {
             let sp = self.cur_span();
             return Err(self.error(
@@ -2262,6 +2751,65 @@ impl<'s> Parser<'s> {
             ensures: spec.ensures,
             span: self.finish(start),
         })
+    }
+
+    /// The header of a definition whose next parameter has no preposition (`عرّف قسمة س ص`, `عرّف ف أ و ب`, a default without
+    /// `مع`): the corrected header and the call with the writer's own names.
+    #[cold]
+    #[inline(never)]
+    fn param_without_prep(&mut self, f: &Ident, params: &[Param]) -> Abort {
+        let with = w!(kw.with);
+        // (start, end, replacement) in the text, and the names of the parameters that follow
+        let mut edits: Vec<(u32, u32, &str)> = vec![];
+        let mut names: Vec<String> = params.iter().map(|p| p.name.name.clone()).collect();
+        let mut at = self.pos;
+        // after a parameter's name (or its default) a preposition is due; after a preposition or `و` a name
+        let mut after_prep = false;
+        while let Some(t) = self.toks.get(at) {
+            match &t.tok {
+                Tok::Kw(Kw::And) if !after_prep => {
+                    edits.push((t.span.start, t.span.end, with));
+                    after_prep = true;
+                }
+                Tok::Kw(k) if is_prep(*k) => after_prep = true,
+                Tok::Comma => after_prep = true,
+                Tok::Ident(n) => {
+                    if !after_prep {
+                        edits.push((t.span.start, t.span.start, concat!(w!(kw.with), " ")));
+                    }
+                    names.push(n.clone());
+                    after_prep = false;
+                    // a default value: `= value`
+                    if matches!(self.toks.get(at + 1).map(|t| &t.tok), Some(Tok::Assign)) {
+                        at += 2;
+                    }
+                }
+                _ => break,
+            }
+            at += 1;
+        }
+        let sp = self.cur_span();
+        let mut d = Diagnostic::error("P001", sp, concat!("لكل معامل بعد الأول حرف جر قبله (مثل «", w!(kw.with), "»)."));
+        let call = {
+            let mut c = f.name.clone();
+            for (i, n) in names.iter().enumerate() {
+                c.push_str(&if i == 0 { format!(" {n}") } else { format!(" {with} {n}") });
+            }
+            c
+        };
+        let line_at = self.toks[self.pos].span.start;
+        if let (Some(a), Some(b), Some(src)) = (self.line_start(line_at), self.line_end(line_at), self.src) {
+            let mut line = src[a..b].to_string();
+            for (s, e, r) in edits.iter().rev() {
+                let (s, e) = (*s as usize - a, *e as usize - a);
+                line.replace_range(s..e, r);
+            }
+            let line = line.trim().to_string();
+            d = d
+                .with_help(format!("اكتب حرف الجر قبل كل معامل بعد الأول. التعريف: {line}، والنداء: {call}."))
+                .with_suggestion(line);
+        }
+        self.error(d)
     }
 
     // `نوع T له a و b` / `نوع T إما A أو B له x`
@@ -2401,6 +2949,32 @@ impl<'s> Parser<'s> {
             }
         }
         Ok(out)
+    }
+}
+
+/// `x[k]`: (x, k).
+fn element_of(e: &Expr) -> Option<(&Expr, &Expr)> {
+    match &e.kind {
+        ExprKind::Call { callee, args } if args.len() == 2 && matches!(&callee.kind, ExprKind::Name(f) if f.name == INDEX_FN) => {
+            Some((&args[0].value, &args[1].value))
+        }
+        _ => None,
+    }
+}
+
+/// Is `e` an element, or a field (of a field ...) of one?
+fn through_element(e: &Expr) -> bool {
+    element_of(e).is_some()
+        || matches!(&e.kind, ExprKind::Call { callee, args } if matches!(callee.kind, ExprKind::Name(_)) && args.len() == 1 && args[0].name.is_none() && through_element(&args[0].value))
+}
+
+/// A value written out in full: reading it twice is the same as reading it once.
+fn is_literal(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Int(_) | ExprKind::BigInt(_) | ExprKind::Float(_) | ExprKind::Bool(_) => true,
+        ExprKind::Str(parts) => parts.iter().all(|p| matches!(p, StrPart::Text(_))),
+        ExprKind::Unary { op: UnaryOp::Neg, expr } => is_literal(expr),
+        _ => false,
     }
 }
 

@@ -5,7 +5,7 @@ const html = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>
 const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 const script = (s) => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
 
-/** data: { name, src, modules: [{ name, text, file }] }. wasm: base64 لـlang0 مضغوطًا gzip. */
+/** data: { name, src, modules: [{ name, text, file }] }. wasm: { n, text }: gzip لـlang0 مكتوبًا بـ94 حرفًا (publish.js: pack94)، وn عدد بايتاته. */
 export function buildPage({ title, project, data, css, player, worker, wasm }) {
   return `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -37,7 +37,7 @@ ${css}</style>
 </main>
 <footer>كُتب بلغة نهج</footer>
 <script type="application/json" id="nahj-data">${json(data)}</script>
-<script type="application/octet-stream" id="nahj-wasm">${wasm}</script>
+<script type="application/octet-stream" id="nahj-wasm" data-n="${wasm.n}">${wasm.text}</script>
 <script type="text/plain" id="nahj-worker">${script(worker)}</script>
 <script>
 ${script(player)}</script>

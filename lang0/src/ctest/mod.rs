@@ -236,7 +236,7 @@ impl<'t, 'i, 'p> Tester<'t, 'i, 'p> {
         let stmts: &'static [Stmt] = Box::leak(stmts.into_boxed_slice());
         it.enter_main();
         if it.exec_body(stmts).is_err() {
-            return Verdict::Skipped("تعذّر تحميل تعريفات الملف".into());
+            return Verdict::Skipped("لم يستطع الفحص قراءة الدوال والأنواع المعرّفة في الملف.".into());
         }
         for (id, e) in &consts {
             if let Ok(v) = it.eval(e) {
@@ -424,7 +424,7 @@ impl<'t, 'i, 'p> Tester<'t, 'i, 'p> {
             return s;
         }
         if let Some((vs, m)) = s.found.take() {
-            let f = self.found(&vs, m.clone());
+            let f = Found { line: self.line(&vs), message: m.clone() };
             if let Ok(mut p) = self.shared.lock() {
                 p.found.get_or_insert(f);
             }
@@ -506,7 +506,8 @@ impl<'t, 'i, 'p> Tester<'t, 'i, 'p> {
                 }
                 if let Some(m) = self.fails(&smaller) {
                     (vs, message) = (smaller, m);
-                    let f = self.found(&vs, message.clone());
+                    // للمراقب فقط: بلا تحليل ولا تشغيل؛ التحقق مرة واحدة على النتيجة النهائية
+                    let f = Found { line: self.line(&vs), message: message.clone() };
                     if let Ok(mut p) = self.shared.lock() {
                         p.found = Some(f);
                     }

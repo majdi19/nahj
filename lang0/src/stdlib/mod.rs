@@ -29,7 +29,9 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::diag::Diagnostic;
 use crate::interp::{norm_index, Ctl, Interp, R};
+use crate::config::Kw;
 use crate::lexer::normalize_ident;
+use crate::parser::bit;
 use crate::span::Span;
 use crate::value::*;
 
@@ -114,21 +116,83 @@ pub static GLOBAL_FNS: &[BuiltinFn] = &[
     b!(w!(fn.type_of), b_type_of),
     b!(w!(fn.ord), b_ord),
     b!(w!(fn.chr), b_chr),
+    b!(w!(fn.upper), b_upper),
+    b!(w!(fn.lower), b_lower),
+    b!(w!(fn.slice), b_slice),
     b!("%مدى_شامل", b_range_incl),
     b!("%مدى_نازل", b_range_down),
     b!("%صفي", b_filter),
     b!("%عند_الفشل", b_fallback),
     b!("%مضروب", b_factorial),
+    b!("%فهرس", b_index),
 ];
 
 /// The names of `GLOBAL_FNS` (without the hidden `%` ones) plus `جذر`, for the parser (`مطلق -3`), from the word table. A separate
 /// list on purpose: reading `GLOBAL_FNS` from the parser would link every built-in into builds that only parse (the web tools module).
 pub use crate::words::GLOBAL_NAMES;
 
+const FROM: u64 = bit(Kw::From);
+const TO: u64 = bit(Kw::To);
+const WITH: u64 = bit(Kw::With);
+const ON: u64 = bit(Kw::On);
+const AT: u64 = bit(Kw::At);
+const IN: u64 = bit(Kw::In);
+
+/// The prepositions of every built-in that takes one (the slots of the binding rule, `parser/binding.rs`). A test
+/// holds it to what the built-ins accept (`sig`, and the place of a mutating one) and to `جدول_الجاهزة` of نهج بنهج.
+pub static PREP_SLOTS: &[(&str, u64)] = &[
+    (w!(fn.item), FROM),
+    (w!(fn.slice), FROM | TO),
+    (w!(fn.value), FROM),
+    (w!(fn.round), TO),
+    (w!(fn.contains), ON),
+    (w!(fn.map), ON),
+    (w!(fn.join), WITH),
+    (w!(fn.starts), WITH),
+    (w!(fn.ends), WITH),
+    (w!(fn.split), AT),
+    (w!(fn.replace), FROM | TO),
+    (w!(fn.append), TO),
+    (w!(fn.remove), FROM),
+    (w!(fn.put), IN | AT),
+    (w!(lib.math.random), FROM | TO),
+    (w!(lib.files.write), IN),
+    (w!(lib.files.append), IN),
+    (w!(lib.files.write_bytes), IN),
+    (w!(lib.arduino.set), ON),
+    // `اقرأ من 4` reads a pin; without `من` it is the one of the files
+    (w!(lib.arduino.read), FROM),
+    (w!(lib.arduino.analog), FROM),
+    (w!(lib.python.attr), FROM),
+    (w!(lib.python.call), FROM | WITH),
+];
+
+/// The slots of the built-in `name` (any accepted spelling) as `parser::bit` masks; 0 when it takes no preposition or is
+/// not one.
+pub fn prep_slots(name: &str) -> u64 {
+    let name = word_key(crate::words::canon(name));
+    PREP_SLOTS.iter().find(|(w, _)| word_key(w) == name).map_or(0, |(_, p)| *p)
+}
+
+/// Is `name` (folded) a built-in of the global names?
+pub fn is_global(name: &str) -> bool {
+    let name = word_key(crate::words::canon(name));
+    GLOBAL_NAMES.iter().any(|w| word_key(w) == name)
+}
+
+// a name as the lexer gives it has no marks; the tables' words do
+fn word_key(w: &str) -> String {
+    crate::value::fold_name(&normalize_ident(w))
+}
+
 pub fn register_globals() -> NameMap<&'static BuiltinFn> {
     let mut m = NameMap::new();
     for b in GLOBAL_FNS {
         m.insert(b.name, b);
+    }
+    // `x[k] = v`: «ضع» under its hidden name (its own name stays what messages show)
+    if let Some(put) = GLOBAL_FNS.iter().find(|b| b.name == w!(fn.put)) {
+        m.insert(crate::parser::PUT_HIDDEN, put);
     }
     for b in files::FILES_FNS {
         m.insert(b.name, b);
@@ -214,7 +278,7 @@ pub fn mutating_place(name: &str) -> Option<&'static str> {
         w!(fn.append) => Some(wn!(kw.to)),
         w!(fn.remove) => Some(wn!(kw.from)),
         w!(fn.sort) | w!(fn.reverse) | mem::FREE => Some(""),
-        w!(fn.put) => Some(wn!(kw.in)),
+        w!(fn.put) | crate::parser::PUT_HIDDEN => Some(wn!(kw.in)),
         _ => None,
     }
 }
@@ -236,7 +300,7 @@ pub fn sig(fname: &str, a: &Args, pos: (usize, usize), preps: &[(&str, bool)], s
         } else {
             format!("من {} إلى {} قيم", fmt_int(pos.0 as i64), fmt_int(pos.1 as i64))
         };
-        return Err(Diagnostic::error("X008", span, format!("«{fname}» تتطلب {want}، وقد مرّرت {}.", fmt_int(n as i64)))
+        return Err(Diagnostic::error("X008", span, format!("«{fname}» تحتاج {want}، لكنك أعطيتها {}.", fmt_int(n as i64)))
             .with_help(usage_hint(fname, pos, preps))
             .into());
     }
@@ -257,6 +321,9 @@ pub fn sig(fname: &str, a: &Args, pos: (usize, usize), preps: &[(&str, bool)], s
 }
 
 fn usage_hint(fname: &str, pos: (usize, usize), preps: &[(&str, bool)]) -> String {
+    if fname == w!(fn.slice) {
+        return concat!("الصيغة: ", w!(fn.slice), " ", w!(kw.from), " س ", w!(kw.from), " أ ", w!(kw.to), " ب").to_string();
+    }
     let mut s = String::from("الصيغة: ");
     s.push_str(fname);
     if pos.1 > 0 {
@@ -630,6 +697,10 @@ fn b_round(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
                 crate::num::float_to_int(f.round()).ok_or_else(|| Ctl::from(it.x004(span)))
             } else {
                 let p = 10f64.powi(digits.min(15) as i32);
+                // العدد الأكبر من 2^52 صحيح أصلًا، والضرب قد يفيض: يُعاد كما هو
+                if f.abs() >= 4503599627370496.0 || !(f * p).is_finite() {
+                    return Ok(Value::Float(*f));
+                }
                 Ok(Value::Float((f * p).round() / p))
             }
         }
@@ -693,6 +764,52 @@ fn b_item(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
         }
         other => Err(bad_arg(w!(fn.item), span, other, "قائمة أو نص")),
     }
+}
+
+/// `كبّر ن` / `صغّر ن`: the Latin letters of a text in upper / lower case. Only a-z and A-Z change: Arabic and every other
+/// letter stay as they are, so the result is the same on every backend.
+fn b_upper(_it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
+    ascii_case(true, a, span)
+}
+
+fn b_lower(_it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
+    ascii_case(false, a, span)
+}
+
+fn ascii_case(upper: bool, a: Args, span: Span) -> R<Value> {
+    let f = if upper { w!(fn.upper) } else { w!(fn.lower) };
+    sig(f, &a, (1, 1), &[], span)?;
+    let s = str_of(f, &a.pos[0], span)?;
+    Ok(Value::string(if upper { s.to_ascii_uppercase() } else { s.to_ascii_lowercase() }))
+}
+
+/// `جزء من س من أ إلى ب`: the items `أ` to `ب` of a list or a text (counted from 1, both ends included, a text by letters like
+/// `عنصر`). `ب` one before `أ` is the empty part; a position outside the sequence, or an end before the start, is X005.
+fn b_slice(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
+    sig(w!(fn.slice), &a, (1, 1), &[(wn!(kw.from), true), (wn!(kw.to), true)], span)?;
+    let from = a.prep(wn!(kw.from)).cloned().unwrap_or(Value::Unit);
+    let to = a.prep(wn!(kw.to)).cloned().unwrap_or(Value::Unit);
+    let (lo, hi) = (int_of(w!(fn.slice), &from, span)?, int_of(w!(fn.slice), &to, span)?);
+    let range = |len: usize| (lo >= 1 && hi >= lo - 1 && hi <= len as i64).then(|| (lo as usize - 1, hi as usize));
+    match &a.pos[0] {
+        Value::List(l) => match range(l.len()) {
+            Some((k, e)) => Ok(Value::list(l[k..e].to_vec())),
+            None => Err(it.x005_slice(span, lo, hi, l.len(), "القائمة").into()),
+        },
+        Value::Str(s) => {
+            let marks: Vec<usize> = s.grapheme_indices(true).map(|(i, _)| i).chain(std::iter::once(s.len())).collect();
+            match range(marks.len() - 1) {
+                Some((k, e)) => Ok(Value::str(&s[marks[k]..marks[e]])),
+                None => Err(it.x005_slice(span, lo, hi, marks.len() - 1, "النص").into()),
+            }
+        }
+        other => Err(bad_arg(w!(fn.slice), span, other, "قائمة أو نص")),
+    }
+}
+
+/// `x[k]`: the element of a list or a text (counted from 1, negative from the end) or the value of a dictionary key.
+fn b_index(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
+    it.index_value(&a.pos[0], &a.pos[1], span, span)
 }
 
 fn sorted_copy(l: &[Value], span: Span) -> R<Vec<Value>> {
@@ -916,7 +1033,29 @@ pub(crate) fn split_whole<'a>(s: &'a str, sep: &str) -> Vec<&'a str> {
 
 /// `يحتوي` and `ضمن` on texts.
 pub(crate) fn contains_whole(s: &str, n: &str) -> bool {
-    n.is_empty() || (s.contains(n) && split_whole(s, n).len() > 1)
+    if n.is_empty() {
+        return true;
+    }
+    if s.is_ascii() || starts_with_mark(n) {
+        return s.contains(n);
+    }
+    // أول تطابق تقع حدّاه على حدّي حرفين يكفي: نفحص الحدّين محليًا بلا تقطيع النص كله
+    use unicode_segmentation::GraphemeCursor;
+    let b = s.as_bytes();
+    let cut = |i: usize| {
+        i == b.len()
+            || (i > 0 && b[i - 1] == b'\r' && b[i] == b'\n')
+            || GraphemeCursor::new(i, s.len(), true).is_boundary(s, 0).unwrap_or(false)
+    };
+    let mut from = 0;
+    while let Some(p) = s[from..].find(n) {
+        let at = from + p;
+        if cut(at) && cut(at + n.len()) {
+            return true;
+        }
+        from = at + s[at..].chars().next().map_or(1, char::len_utf8);
+    }
+    false
 }
 
 fn starts_whole(s: &str, n: &str) -> bool {
@@ -1103,7 +1242,7 @@ fn range_list(_it: &mut Interp<'_>, a: Args, span: Span, down: bool) -> R<Value>
     }
     let count = (s as i128 - e as i128).unsigned_abs() + 1;
     if count > 50_000_000 {
-        return Err(Diagnostic::error("X008", span, "المدى أكبر من الحد المسموح.").with_help("صغّر المدى.").into());
+        return Err(Diagnostic::error("X008", span, "المدى الذي كتبته أكبر مما يسمح به البرنامج.").with_help("اكتب بداية ونهاية أقرب إلى بعضهما ليصغر المدى.").into());
     }
     mem::reserve(count as usize * std::mem::size_of::<Value>(), span)?;
     let mut v = Vec::with_capacity(count as usize);
@@ -1189,6 +1328,10 @@ pub fn apply_mutating(it: &mut Interp<'_>, name: &str, leaf: &mut Value, a: Args
             }
         }
         w!(fn.put) => {
+            // `ضع 5 في ع` on a plain variable is `ع = 5` (decided before this point); here the place is a field or the like: the writer wants to change its value, not to fill a container
+            if a.pos.len() == 1 && a.preps.is_empty() && !matches!(leaf, Value::List(_) | Value::Dict(_) | Value::Buf(_)) {
+                return Err(it.x008_put_plain(span).into());
+            }
             sig(w!(fn.put), &a, (1, 1), &[(wn!(kw.at), true)], span)?;
             let at = a.prep(wn!(kw.at)).cloned().unwrap_or(Value::Unit);
             match leaf {
@@ -1226,7 +1369,7 @@ pub fn apply_mutating(it: &mut Interp<'_>, name: &str, leaf: &mut Value, a: Args
             sig(name, &a, (0, 0), &[], span)?;
             mem::buf_free(leaf, span)
         }
-        _ => Err(Diagnostic::error("X010", span, format!("العملية «{name}» غير معروفة.")).into()),
+        _ => Err(Diagnostic::error("X010", span, format!("لا أعرف العملية «{name}».")).into()),
     }
 }
 
@@ -1242,5 +1385,109 @@ mod global_names {
         assert_eq!(names, want);
         let m = super::register_globals();
         assert!(super::GLOBAL_NAMES.iter().all(|n| m.get(&crate::lexer::normalize_ident(n)).is_some()));
+    }
+}
+
+#[cfg(test)]
+mod prep_slots_table {
+    use super::*;
+    use crate::span::FileId;
+    use std::collections::BTreeSet;
+
+    const PREPS: [&str; 7] = [wn!(kw.from), wn!(kw.to), wn!(kw.with), wn!(kw.on), wn!(kw.at), wn!(kw.in), wn!(kw.about)];
+
+    /// The words of a built-in's slots.
+    fn slots(name: &str) -> BTreeSet<&'static str> {
+        let mask = prep_slots(name);
+        let all = [Kw::From, Kw::To, Kw::With, Kw::On, Kw::At, Kw::In, Kw::About];
+        all.into_iter().filter(|k| mask & bit(*k) != 0).map(crate::config::kw_spelling).collect()
+    }
+
+    /// Does `b` take the preposition `p`? Asked of the built-in itself: it says «لا تقبل» when it does not (`sig`).
+    fn accepts(b: &BuiltinFn, p: &str) -> bool {
+        if mutating_place(b.name) == Some(p) {
+            return true;
+        }
+        let sm: &'static mut crate::span::SourceMap = Box::leak(Default::default());
+        let input: &'static mut std::io::Empty = Box::leak(Box::new(std::io::empty()));
+        let out: &'static mut Vec<u8> = Box::leak(Default::default());
+        let io: &'static mut crate::Io<'static> = Box::leak(Box::new(crate::Io { input: Box::leak(Box::new(std::io::BufReader::new(input))), out }));
+        let mut it = Interp::new(sm, io, FileId(0), 1 << 20);
+        let span = Span::new(FileId(0), 0, 0);
+        // `p` first, then the ones of the table (some are required); the answer is about `p`
+        let mut preps = vec![(p.to_string(), Value::Int(1))];
+        preps.extend(slots(b.name).into_iter().filter(|q| *q != p && mutating_place(b.name) != Some(*q)).map(|q| (q.to_string(), Value::Int(1))));
+        // as many positional values as it wants, so that the answer is about the preposition
+        for n in 0..4 {
+            let a = Args { pos: vec![Value::Int(1); n], preps: preps.clone() };
+            let r = match mutating_place(b.name) {
+                // the place is taken apart before `sig` runs (`call_builtin_mutating`)
+                Some(_) => apply_mutating(&mut it, b.name, &mut Value::list(vec![]), a, span),
+                None => (b.f)(&mut it, a, span),
+            };
+            match r {
+                Err(Ctl::Err(d)) if d.code == "X008" && d.message.contains("تحتاج") => continue,
+                Err(Ctl::Err(d)) => return !(d.code == "X008" && d.message.contains(&format!("لا تقبل «{p}»"))),
+                _ => return true,
+            }
+        }
+        panic!("{}: no count of values passes", b.name)
+    }
+
+    #[test]
+    fn matches_the_built_ins() {
+        let mut seen = 0;
+        let m = register_globals();
+        let mut names: Vec<&BuiltinFn> = GLOBAL_FNS.iter().chain(files::FILES_FNS).chain(arduino::ARDUINO_FNS).collect();
+        for n in [w!(fn.sqrt), w!(lib.math.random)] {
+            names.push(m.get(&normalize_ident(n)).unwrap());
+        }
+        for b in names {
+            let name = b.name;
+            let table = slots(name);
+            // hidden names are not heads a program writes; an Arduino mode word or a refusing stub takes nothing and says nothing
+            // `قل` is a keyword before it is a built-in: no program calls it as a head
+            if name.starts_with('%') || name == w!(fn.say) || !GLOBAL_NAMES.contains(&name) && table.is_empty() && !files::FILES_FNS.iter().any(|f| f.name == name) {
+                continue;
+            }
+            // the one `اقرأ` of both libraries: with `من` it reads a pin, otherwise a file
+            let b = m.get(&normalize_ident(name)).unwrap();
+            let got: BTreeSet<&str> = PREPS.iter().copied().filter(|p| accepts(b, p)).collect();
+            assert_eq!(got, table, "{name}");
+            seen += 1;
+        }
+        assert!(seen > 50, "only {seen} built-ins were asked");
+        assert!(PREP_SLOTS.iter().all(|(w, _)| m.get(&normalize_ident(w)).is_some()), "a name of the table is not a built-in");
+    }
+
+    /// `جدول_الجاهزة` of نهج بنهج: `ج = سجّل ج مع "name" مع N مع required [مع "optional"]`.
+    #[test]
+    fn matches_the_table_of_the_nahj_compiler() {
+        let src = include_str!("../../../نهج-بنهج/مفسر.nahj");
+        let lists = [("بلا", ""), ("ج_من", "from"), ("ج_على", "on"), ("ج_عند", "at"), ("ج_مع", "with"), ("ج_من_إلى", "from to"), ("ج_إلى", "to"), ("ج_في_عند", "in at")];
+        let word = |e: &str| match e {
+            "from" => wn!(kw.from),
+            "to" => wn!(kw.to),
+            "with" => wn!(kw.with),
+            "on" => wn!(kw.on),
+            "at" => wn!(kw.at),
+            "in" => wn!(kw.in),
+            other => panic!("{other}"),
+        };
+        let mut seen = 0;
+        for line in src.lines() {
+            let Some(rest) = line.trim().strip_prefix("ج = سجّل ج مع \"") else { continue };
+            let (name, rest) = rest.split_once('"').unwrap();
+            let parts: Vec<&str> = rest.split(" مع ").map(str::trim).filter(|p| !p.is_empty()).collect();
+            let required = lists.iter().find(|(l, _)| *l == parts[1]).unwrap_or_else(|| panic!("{line}")).1;
+            let mut want: BTreeSet<&str> = required.split_whitespace().map(word).collect();
+            if let Some(optional) = parts.get(2) {
+                want.insert(word(optional.trim_matches('"')));
+            }
+            let got = slots(&normalize_ident(name));
+            assert_eq!(got, want, "{name}");
+            seen += 1;
+        }
+        assert!(seen >= 35, "only {seen} lines of the table were read");
     }
 }

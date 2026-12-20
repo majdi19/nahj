@@ -69,6 +69,75 @@ fn is_direction_mark(c: char) -> bool {
     matches!(c, '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{FEFF}')
 }
 
+/// A token that can end a value: what a soft word may follow when it is the word of a statement or of a count.
+fn ends_value(t: &Tok) -> bool {
+    matches!(
+        t,
+        Tok::Ident(_) | Tok::Int(_) | Tok::BigInt(_) | Tok::Float(_) | Tok::Str(_) | Tok::RParen | Tok::RBracket | Tok::RBrace | Tok::Bang | Tok::Question
+            | Tok::Kw(config::Kw::True | config::Kw::False)
+    )
+}
+
+/// The soft keywords (`قرارات/11`, n4): a word that means something only in a fixed place is an ordinary name anywhere else.
+/// - `نوع` `حالة` `كرر`: the keyword only as the first word of a line;
+/// - `توقف` `تابع`: the first word of a line, after `وإلا`, or the one-line body at the end of an `إذا`/`طالما` line (`إذا س > 3 توقف`);
+/// - `مرات` `مرة`: only right after the count of a `كرر` line.
+/// The value words (`صح` `خطأ` `لا` `قائمة` `قاموس` `نجاح` `فشل`) stay reserved everywhere.
+fn soften_keywords(src: &str, base: usize, toks: &mut [Token], expr_mode: bool) {
+    use config::Kw;
+    let soft = |k: Kw| matches!(k, Kw::Times | Kw::Break | Kw::Continue | Kw::Type | Kw::Case | Kw::Repeat);
+    if !toks.iter().any(|t| matches!(t.tok, Tok::Kw(k) if soft(k))) {
+        return;
+    }
+    let is_break = |t: &Tok| matches!(t, Tok::Newline | Tok::Indent | Tok::Dedent);
+    let mut first: Option<Kw> = None; // the keyword that opens the current line
+    let mut count_open = false; // a `كرر` line that has not met its `مرات` yet
+    let mut depth = 0usize;
+    for i in 0..toks.len() {
+        let line_start = !expr_mode && (i == 0 || is_break(&toks[i - 1].tok));
+        if line_start {
+            first = match toks[i].tok {
+                Tok::Kw(k) => Some(k),
+                _ => None,
+            };
+            count_open = first == Some(Kw::Repeat);
+            depth = 0;
+        }
+        match toks[i].tok {
+            Tok::LParen | Tok::LBracket | Tok::LBrace => depth += 1,
+            Tok::RParen | Tok::RBracket | Tok::RBrace => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        let Tok::Kw(k) = toks[i].tok else { continue };
+        if !soft(k) {
+            continue;
+        }
+        let prev = i.checked_sub(1).map(|p| &toks[p].tok);
+        let ends_line = matches!(toks.get(i + 1).map(|t| &t.tok), None | Some(Tok::Newline | Tok::Eof | Tok::Dedent | Tok::Kw(Kw::Else)));
+        let keep = match k {
+            Kw::Type | Kw::Case | Kw::Repeat => line_start,
+            Kw::Break | Kw::Continue => {
+                line_start
+                    || matches!(prev, Some(Tok::Kw(Kw::Else)))
+                    || (matches!(first, Some(Kw::If | Kw::While | Kw::Else)) && ends_line && prev.is_some_and(ends_value))
+            }
+            _ => {
+                let hit = count_open && depth == 0 && prev.is_some_and(ends_value);
+                if hit {
+                    count_open = false;
+                }
+                hit
+            }
+        };
+        if !keep {
+            let (a, b) = (toks[i].span.start as usize, toks[i].span.end as usize);
+            if let Some(raw) = src.get(a.saturating_sub(base)..b.saturating_sub(base)) {
+                toks[i].tok = Tok::Ident(normalize_ident(raw));
+            }
+        }
+    }
+}
+
 /// The prose style's phrases and soft words (`كلمات.txt`, column 7), decided after the plain lexing:
 /// - a phrase (`متى كان`, two names on one line with only blanks between them) is ONE keyword when it starts a line or follows
 ///   `وإلا`: anywhere else the two names keep their old meaning;
@@ -258,7 +327,7 @@ impl<'a> Lexer<'a> {
     /// Is the `!` at `at` stuck to a value (a number, a name, a closing bracket or another `!`) right before it?
     fn bang_follows_value(&self, at: usize) -> bool {
         let glued = self.src[..at].chars().next_back().map_or(false, |p| !p.is_whitespace());
-        glued && matches!(self.tokens.last().map(|t| &t.tok), Some(Tok::Int(_) | Tok::BigInt(_) | Tok::Float(_) | Tok::Ident(_) | Tok::RParen | Tok::Bang))
+        glued && matches!(self.tokens.last().map(|t| &t.tok), Some(Tok::Int(_) | Tok::BigInt(_) | Tok::Float(_) | Tok::Ident(_) | Tok::RParen | Tok::RBracket | Tok::Bang))
     }
 
     fn last_is_newline_or_empty(&self) -> bool {
@@ -308,8 +377,8 @@ impl<'a> Lexer<'a> {
                     self.bump();
                     let sp = self.span(start, self.pos);
                     self.err(
-                        Diagnostic::error("L001", sp, "يوجد رمز اتجاه مخفي في الشفرة.")
-                            .with_help("قد تغيّر رموز الاتجاه المخفية مظهر الشفرة، لذا تُمنع خارج النصوص والتعليقات. احذفها."),
+                        Diagnostic::error("L001", sp, "في برنامجك رمز اتجاه مخفي لا يظهر على الشاشة، وقد يغيّر ترتيب ظهور الكتابة.")
+                            .with_help("هذا الرمز مسموح فقط داخل النصوص والتعليقات. امسح السطر الذي فيه الخطأ ثم أعد كتابته بيدك، ولا تنسخه من موقع آخر."),
                     );
                 }
                 c if digit_value(c).is_some() => self.lex_number(),
@@ -333,6 +402,8 @@ impl<'a> Lexer<'a> {
             if !self.expr_mode {
                 resolve_prose_words(self.src, &mut self.tokens);
             }
+            // after the prose phrases: `متى كان س > 3 توقف` opens its line with the keyword of the phrase
+            soften_keywords(self.src, self.base, &mut self.tokens, self.expr_mode);
             Ok(self.tokens)
         } else {
             Err(self.errors)
@@ -443,12 +514,23 @@ impl<'a> Lexer<'a> {
         }
         let raw = &self.src[start..self.pos];
         let norm = normalize_ident(raw);
+        // كلمة كلها تطويل أو حركات تصير اسمًا فارغًا: خطأ بدل أن تتطابق كل هذه الكلمات
+        if norm.is_empty() {
+            let sp = self.span(start, self.pos);
+            self.err(
+                Diagnostic::error("L012", sp, format!("الرمز «{raw}» غير مفهوم هنا."))
+                    .with_help("الاسم لا بد أن يحوي حرفًا غير التطويل والحركات. اكتب حرفًا أو أكثر."),
+            );
+            return;
+        }
         let tok = match config::keyword(&norm) {
             Some(kw) => Tok::Kw(kw),
             // وليكن / فليكن / ولتكن / فلتكن: the keyword only as the first word of a line.
             None if config::LINE_START_LET.contains(&norm.as_str()) && self.last_is_newline_or_empty() => {
                 Tok::Kw(config::Kw::Let)
             }
+            // بينما: the loop word of other languages, `طالما` as the first word of a line
+            None if config::LINE_START_WHILE.contains(&norm.as_str()) && self.last_is_newline_or_empty() => Tok::Kw(config::Kw::While),
             None => Tok::Ident(norm),
         };
         self.push(tok, start);
@@ -484,6 +566,23 @@ impl<'a> Lexer<'a> {
                 _ => break,
             }
         }
+        // `1e6`, `1.0e20`, `2.5e-3`: the exponent of a scientific literal (Western digits), which makes the number a float
+        if matches!(self.peek(), Some('e' | 'E')) {
+            let sign = matches!(self.peek2(), Some('+' | '-'));
+            let digit_at = if sign { self.src[self.pos..].chars().nth(2) } else { self.peek2() };
+            if digit_at.map_or(false, |d| d.is_ascii_digit()) {
+                self.bump();
+                text.push('e');
+                if sign {
+                    text.push(self.bump().unwrap_or('+'));
+                }
+                while let Some(d) = self.peek().filter(|d| d.is_ascii_digit()) {
+                    self.bump();
+                    text.push(d);
+                }
+                is_float = true;
+            }
+        }
         // A number immediately followed by letters (e.g. `٣س`) is a mistake.
         if let Some(c) = self.peek() {
             if is_ident_start(c) {
@@ -506,8 +605,8 @@ impl<'a> Lexer<'a> {
         }
         if is_float {
             match text.parse::<f64>() {
-                Ok(v) => self.push(Tok::Float(v), start),
-                Err(_) => {
+                Ok(v) if v.is_finite() => self.push(Tok::Float(v), start),
+                _ => {
                     let sp = self.span(start, self.pos);
                     self.err(Diagnostic::error("L005", sp, "هذا العدد العشري غير صالح."));
                 }
@@ -582,10 +681,14 @@ impl<'a> Lexer<'a> {
                         other => {
                             let sp = self.span(esc_start, self.pos);
                             let shown = other.map(|c| c.to_string()).unwrap_or_default();
-                            self.err(
-                                Diagnostic::error("L008", sp, format!("الرمز \\{shown} غير معروف داخل النص."))
-                                    .with_help("الرموز المسموحة: \\س (أو \\n) سطر جديد، \\ج (أو \\t) مسافة جدولة، \\\\ شرطة، \\\" علامة تنصيص، \\{ و\\} أقواس."),
-                            );
+                            let allowed = "الرموز المسموحة: \\س (أو \\n) سطر جديد، \\ج (أو \\t) مسافة جدولة، \\\\ شرطة، \\\" علامة تنصيص، \\{ و\\} أقواس.";
+                            // `\s` is the whitespace of other languages: say which of the known ones it may stand for
+                            let help = if other == Some('s') {
+                                format!("إن قصدت سطرًا جديدًا فاكتب \\س (أو \\n)، وإن قصدت مسافة فاكتب المسافة نفسها، وإن قصدت الشرطة والحرف s فاكتب \\\\s. {allowed}")
+                            } else {
+                                allowed.to_string()
+                            };
+                            self.err(Diagnostic::error("L008", sp, format!("الرمز \\{shown} غير معروف داخل النص.")).with_help(help));
                         }
                     }
                 }
@@ -599,21 +702,8 @@ impl<'a> Lexer<'a> {
                     let brace = self.pos;
                     self.bump();
                     let code_start = self.pos;
-                    let mut depth = 1;
-                    while let Some(c) = self.peek() {
-                        match c {
-                            '{' => depth += 1,
-                            '}' => {
-                                depth -= 1;
-                                if depth == 0 {
-                                    break;
-                                }
-                            }
-                            '"' | '\n' => break,
-                            _ => {}
-                        }
-                        self.bump();
-                    }
+                    // a text inside the braces (`"{"ا" + "ب"}"`) is skipped as a whole, so its quotes do not end the outer one
+                    self.skip_code();
                     if self.peek() != Some('}') {
                         let sp = self.span(brace, self.pos);
                         self.err(
@@ -646,6 +736,66 @@ impl<'a> Lexer<'a> {
             pieces.push(StrPiece::Text(text));
         }
         self.push(Tok::Str(pieces), start);
+    }
+
+    /// Skip the code of an interpolation up to its closing `}` (left unread), a text inside it (and the code inside that
+    /// one) included. It stops at the end of the line, or of the source, where the brace was never closed.
+    fn skip_code(&mut self) {
+        let mut depth = 1;
+        while let Some(c) = self.peek() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return;
+                    }
+                }
+                '"' => {
+                    self.bump();
+                    if !self.skip_text() {
+                        return;
+                    }
+                    continue;
+                }
+                '\n' => return,
+                _ => {}
+            }
+            self.bump();
+        }
+    }
+
+    /// Skip the rest of a text whose opening quote was read; false when the line ends before it closes.
+    fn skip_text(&mut self) -> bool {
+        while let Some(c) = self.peek() {
+            match c {
+                '"' => {
+                    self.bump();
+                    return true;
+                }
+                '\n' => return false,
+                '\\' => {
+                    self.bump();
+                    if self.peek().map_or(false, |c| c != '\n') {
+                        self.bump();
+                    }
+                    continue;
+                }
+                '{' if self.peek2() == Some('{') => {
+                    self.bump();
+                }
+                '{' => {
+                    self.bump();
+                    self.skip_code();
+                    if self.peek() != Some('}') {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+            self.bump();
+        }
+        false
     }
 
     fn lex_punct(&mut self) {
@@ -792,7 +942,7 @@ mod tests {
         assert_eq!(normalize_ident("إلى"), "إلى");
         assert_eq!(normalize_ident("کتاب"), "كتاب");
         assert_eq!(normalize_ident("س١"), "س1");
-        // hamza is NOT folded
+        // the lexer keeps the hamza and the ta marbuta: the PARSER folds the names (`parser/fold.rs`), the first spelling of a name in the file wins
         assert_ne!(normalize_ident("أمل"), normalize_ident("امل"));
     }
 
@@ -830,6 +980,38 @@ mod tests {
         assert_eq!(toks("علي")[0], Tok::Ident("علي".into()));
         assert_eq!(toks("ليكن")[0], Tok::Kw(Kw::Let));
         assert_eq!(toks("والعدد")[0], Tok::Ident("والعدد".into()));
+    }
+
+    #[test]
+    fn soft_words_are_keywords_only_in_place() {
+        // names anywhere but their place
+        for w in ["مرات", "مرة", "نوع", "حالة", "توقف", "تابع", "كرر"] {
+            let t = toks(&format!("ليكن {w} = 1\nاطبع {w} + {w}"));
+            assert_eq!(t[1], Tok::Ident(w.into()), "{w}");
+            assert!(t.iter().skip(2).all(|x| !matches!(x, Tok::Kw(Kw::Times | Kw::Break | Kw::Continue | Kw::Type | Kw::Case | Kw::Repeat))), "{w}");
+        }
+        // keywords in place
+        assert_eq!(toks("كرر 3 مرات\n    توقف")[0], Tok::Kw(Kw::Repeat));
+        assert_eq!(toks("كرر 3 مرات")[2], Tok::Kw(Kw::Times));
+        assert_eq!(toks("كرر ن مرة")[2], Tok::Kw(Kw::Times));
+        assert_eq!(toks("نوع طالب له اسم")[0], Tok::Kw(Kw::Type));
+        assert_eq!(toks("حسب س\n    حالة 1\n        توقف")[4], Tok::Kw(Kw::Case));
+        // the count may itself be named like the word
+        let t = toks("كرر مرات مرات");
+        assert_eq!((&t[1], &t[2]), (&Tok::Ident("مرات".into()), &Tok::Kw(Kw::Times)));
+        let t = toks("كرر مرات + 1 مرات");
+        assert_eq!((&t[1], &t[4]), (&Tok::Ident("مرات".into()), &Tok::Kw(Kw::Times)));
+        // one-line bodies
+        assert_eq!(toks("إذا س > 3 توقف")[4], Tok::Kw(Kw::Break));
+        assert_eq!(toks("طالما صح تابع")[2], Tok::Kw(Kw::Continue));
+        assert_eq!(toks("إذا س > 3 فتوقف وإلا تابع")[6], Tok::Kw(Kw::Continue));
+        // but a name after an operator or in a text part
+        assert_eq!(toks("إذا س > توقف")[3], Tok::Ident("توقف".into()));
+        assert_eq!(toks("اطبع توقف")[1], Tok::Ident("توقف".into()));
+        let inner = lex_expr("مرات + 1", FileId(0), 0).unwrap();
+        assert_eq!(inner[0].tok, Tok::Ident("مرات".into()));
+        // the value words stay reserved
+        assert_eq!(toks("ليكن نجاح = 1")[1], Tok::Kw(Kw::Success));
     }
 
     #[test]

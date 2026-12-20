@@ -484,9 +484,10 @@ fn long_prose_files_stay_fast() {
 
 #[test]
 fn cond_reads_the_binding_the_line_around_it_reads() {
-    // a shadowed name inside a block: the closure form read the outer value
-    assert_eq!(out("ليكن ع = 3\nإذا صح\n    ليكن ع = 994\n    اطبع 1 إذا غلط وإلا ع\n    اطبع ع إذا ع > 100 وإلا 0\nاطبع ع\n"), "994\n994\n3\n");
-    assert_eq!(out("عرّف ف س\n    ليكن ع = س\n    كرر 2 مرات\n        ليكن ع = ع + 1\n        اطبع ع إذا صح وإلا 0\n    أرجع ع إذا صح وإلا 0\nاطبع (ف 5)\n"), "6\n6\n5\n");
+    // a name a function declares over a global of the same name, inside a block: the closure form read the outer value
+    assert_eq!(out("ليكن ع = 3\nعرّف تجربة\n    إذا صح\n        ليكن ع = 994\n        اطبع 1 إذا غلط وإلا ع\n        اطبع ع إذا ع > 100 وإلا 0\nتجربة\nاطبع ع\n"), "994\n994\n3\n");
+    // `ليكن` of a name an enclosing block of the same function declared assigns (قرارات/13-ليكن-داخل-كتلة-يسند.md): the conditional reads that one
+    assert_eq!(out("عرّف ف س\n    ليكن ع = س\n    كرر 2 مرات\n        ليكن ع = ع + 1\n        اطبع ع إذا صح وإلا 0\n    أرجع ع إذا صح وإلا 0\nاطبع (ف 5)\n"), "6\n7\n7\n");
 }
 
 #[test]
@@ -554,19 +555,21 @@ fn a_name_with_the_article_owns_the_new_words_too() {
 
 #[test]
 fn shadowed_names_are_read_by_every_new_form() {
-    // the conditional, the pipe, `!`, the step words and a short function, all after a `ليكن` that shadows inside a block
+    // the conditional, the pipe, `!`, the step words and a short function, all after a `ليكن` that shadows a global inside a function's block
     let src = "ليكن ع = 3
 عرّف ضعف س
     أرجع س * 2
-إذا صح
-    ليكن ع = 4
-    اطبع ع إذا ع = 4 وإلا 0
-    اطبع (ع ثم ضعف)
-    اطبع ع!
-    زد ع 1
-    اطبع مضروب ع
-    ليكن ف = س يعطي س + ع
-    اطبع ف 1
+عرّف تجربة
+    إذا صح
+        ليكن ع = 4
+        اطبع ع إذا ع = 4 وإلا 0
+        اطبع (ع ثم ضعف)
+        اطبع ع!
+        زد ع 1
+        اطبع مضروب ع
+        ليكن ف = س يعطي س + ع
+        اطبع ف 1
+تجربة
 اطبع ع
 ";
     assert_eq!(out(src), "4
@@ -609,9 +612,13 @@ fn a_step_word_taken_by_the_program_is_named() {
     assert_eq!(code, "X009");
     assert!(text.contains("ع += ...") && text.contains("«زد» اسم في برنامجك"), "{text}");
     // an ordinary X009 keeps its help
-    let (code, text) = first_help("ليكن س = 5\nاطبع س 3\n");
+    let (code, text) = first_help("ليكن س = 5\nليكن ص = س 3\n");
     assert_eq!(code, "X009");
     assert!(text.contains("الأقواس"), "{text}");
+    // a print line that joins two things without «و»: the line with it
+    let (code, text) = first_help("ليكن س = 5\nاطبع س 3\n");
+    assert_eq!(code, "X009");
+    assert!(text.contains("اكتب «و» بين القيمتين"), "{text}");
 }
 
 #[test]
@@ -621,4 +628,24 @@ fn the_unknown_name_help_names_a_real_keyword() {
         assert_eq!(code, "X001", "{src}");
         assert!(text.contains("ليكن") && !text.contains("«متغير»"), "{text}");
     }
+}
+
+#[test]
+fn brackets_stick_to_the_nearest_value() {
+    assert!(same_ast("ليكن س = علامات الطالب[1]
+", "ليكن س = علامات (الطالب[1])
+"));
+    assert!(same_ast("ليكن س = ف(ق)[1]
+", "ليكن س = ف (ق[1])
+"));
+    assert!(same_ast("ليكن س = ق[1][2]
+", "ليكن س = (ق[1])[2]
+"));
+    // after a blank it is a list
+    assert!(same_ast("ليكن س = طول [1]
+", "ليكن س = طول (قائمة 1)
+"));
+    assert!(!same_ast("ليكن س = طول [1]
+", "ليكن س = طول[1]
+"));
 }

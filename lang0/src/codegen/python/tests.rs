@@ -59,8 +59,11 @@ fn ranges_are_inclusive_and_descending_aware() {
 
 #[test]
 fn positions_are_one_based() {
-    let out = py("ليكن ل = قائمة 1 و 2 و 3\nاطبع عنصر 2 من ل\nاطبع عنصر (-1) من ل\n");
-    assert!(out.contains("l[1]") && out.contains("l[-1]"), "{out}");
+    let out = py("ليكن ل = قائمة 1 و 2 و 3\nاطبع عنصر 2 من ل\nاطبع عنصر (طول ل) من ل\n");
+    assert!(out.contains("l[1]") && out.contains("l[len(l) - 1]"), "{out}");
+    // a negative position is not counted from the end: the helper stops it when the program runs
+    let out = py("ليكن ل = قائمة 1 و 2 و 3\nاطبع عنصر (-1) من ل\n");
+    assert!(out.contains("_nahj_pos(-1)") && !out.contains("l[-1]"), "{out}");
 }
 
 #[test]

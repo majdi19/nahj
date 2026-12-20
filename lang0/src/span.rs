@@ -59,7 +59,9 @@ impl SourceMap {
         FileId(self.files.len() as u32 - 1)
     }
     pub fn get(&self, id: FileId) -> &SourceFile {
-        &self.files[id.0 as usize]
+        // a span of a file this map does not have (a table of examples, a probe) reads as an empty file
+        static EMPTY: SourceFile = SourceFile { name: String::new(), text: String::new() };
+        self.files.get(id.0 as usize).unwrap_or(&EMPTY)
     }
     /// 1-based (line, column-in-chars) of a byte offset.
     pub fn line_col(&self, id: FileId, offset: u32) -> (usize, usize) {

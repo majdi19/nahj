@@ -63,7 +63,8 @@ try {
   await sleep(1400);
   s = await state();
   check('after the pause: the error shows (red: a real mistake)', s.titles.length === 1 && s.wave >= 1 && !s.soft && s.gutter.includes('1'), j(s));
-  check('after the pause: «كيف أصلحها» with the two names', s.titles[0]?.includes('كيف أصلحها') && s.ex.join('\n').includes('احمد') && s.ex.join('\n').includes('اسعد'), j(s));
+  // (تعديل مقصود، الدفعة 2) تحت السطر الرسالة بس: «كيف أصلحها» بمثالها ببطاقة الناتج (ما نكررها بالسطر)
+  check('after the pause: the message under the line, without «كيف أصلحها» (it is in the output card)', !!s.titles[0] && !s.titles[0].includes('كيف أصلحها') && s.ex.length === 0, j(s));
   check('the shown example is a correct program', await ev(`window.__app.engine.check(${j(s.ex.join('\n'))}).length === 0`), j(s.ex));
   await shot('two-names-after-pause');
   // ───── بطاقة الخطأ بالنقر ─────

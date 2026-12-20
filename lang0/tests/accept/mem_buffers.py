@@ -50,14 +50,14 @@ def build_cases():
         want += [str(hi), str(lo), "0", str(hi - 1)]
     cs.append(mcase("every width keeps its min and max exactly, and the elements next to a write stay as they were", S("\n".join(lines) + "\n"), want, group=G))
 
-    # ---- 3. positions: from 1, negative from the end, writes the same way
-    cs.append(mcase("positions count from 1; a negative position counts from the end (reads and writes)", S(
+    # ---- 3. positions: from 1, nothing from the end (a negative position is X005 below), writes the same way
+    cs.append(mcase("positions count from 1; the last is `عدد م` (reads and writes)", S(
         'ليكن م = احجز 3 من "ط16"\nضع 10 في م عند 1\nضع 20 في م عند 2\nضع 30 في م عند 3\n'
-        'اطبع عنصر 1 من م\nاطبع عنصر 3 من م\nاطبع عنصر (-1) من م\nاطبع عنصر (-3) من م\n'
-        'ضع 99 في م عند (-1)\nضع 77 في م عند (-3)\nلكل ع في م\n    اطبع ع\n'), ["10", "30", "30", "10", "77", "20", "99"], group=G))
-    for what, stmt in (("read at 0", "اطبع عنصر 0 من م"), ("read at size+1", "اطبع عنصر 4 من م"), ("read at -(size+1)", "اطبع عنصر (-4) من م"),
+        'اطبع عنصر 1 من م\nاطبع عنصر 3 من م\nاطبع عنصر (عدد م) من م\nاطبع عنصر (عدد م - 2) من م\n'
+        'ضع 99 في م عند (عدد م)\nضع 77 في م عند (عدد م - 2)\nلكل ع في م\n    اطبع ع\n'), ["10", "30", "30", "10", "77", "20", "99"], group=G))
+    for what, stmt in (("read at 0", "اطبع عنصر 0 من م"), ("read at size+1", "اطبع عنصر 4 من م"), ("read at -1 (no counting from the end)", "اطبع عنصر (-1) من م"), ("read at -(size+1)", "اطبع عنصر (-4) من م"),
                        ("read at a position beyond i64", f"اطبع عنصر {2**70} من م"), ("write at 0", "ضع 1 في م عند 0"), ("write at size+1", "ضع 1 في م عند 4"),
-                       ("write at -(size+1)", "ضع 1 في م عند (-4)")):
+                       ("write at -1", "ضع 1 في م عند (-1)"), ("write at -(size+1)", "ضع 1 في م عند (-4)")):
         cs.append(M.stops_with(f"{what} is X005", S(f'ليكن م = احجز 3 من "ط8"\nاطبع "قبل"\n{stmt}\nاطبع "بعد"\n'), ["قبل"], "X005", group=G))
 
     # ---- 4. a value that does not fit is X027 (one program each: the run stops)
@@ -105,7 +105,7 @@ def build_cases():
     # ---- 7. حرّر: after it, X028 on read / write / length / iteration / a second free
     pre = 'ليكن م = احجز 3 من "ط8"\nضع 5 في م عند 1\nاطبع "قبل"\nحرّر م\n'
     for what, stmt in (("reading an element", "اطبع عنصر 1 من م"), ("writing an element", "ضع 1 في م عند 1"), ("`عدد`", "اطبع عدد م"), ("`طول`", "اطبع طول م"),
-                       ("iterating", "لكل ع في م\n    اطبع ع"), ("a second `حرّر`", "حرّر م"), ("reading the last element", "اطبع عنصر (-1) من م"),
+                       ("iterating", "لكل ع في م\n    اطبع ع"), ("a second `حرّر`", "حرّر م"), ("reading the last element", "اطبع عنصر (عدد م) من م"),
                        ("an out-of-range read (X028 wins: it is a freed buffer)", "اطبع عنصر 100 من م")):
         cs.append(M.stops_with(f"after `حرّر`: {what} is X028", S(pre + stmt + '\nاطبع "بعد"\n'), ["قبل"], "X028", group=G))
     cs.append(M.stops_with("after `حرّر` inside a function: X028 in the same function", S(

@@ -62,11 +62,15 @@ fn the_help_of_a_missing_value() {
 #[test]
 fn a_near_name_is_a_warning_not_an_error() {
     let mut sm = SourceMap::new();
-    let id = sm.add("م.nahj".to_string(), "ليكن العلامة = 1\nالعلامه = 2\n".to_string());
+    let id = sm.add("م.nahj".to_string(), "ليكن العلامة = 1\nالعلامت = 2\n".to_string());
     let w = lang0::warnings(&sm, id);
     assert_eq!(w.len(), 1, "{w:?}");
     assert_eq!((w[0].code, w[0].suggestion.as_deref()), ("R004", Some("العلامة")));
-    for quiet in ["ليكن العلامة = 1\nليكن العلامه = 2\n", "س = 1\nص = 2\n", "ليكن العلامة = 1\nالعلامة = 2\n", "أ و ب = 1\n"] {
+    // another spelling of the same name is not a new variable: it is R011 (the first spelling wins)
+    let mut sm = SourceMap::new();
+    let id = sm.add("م.nahj".to_string(), "ليكن العلامة = 1\nالعلامه = 2\n".to_string());
+    assert_eq!(lang0::warnings(&sm, id).iter().map(|d| d.code).collect::<Vec<_>>(), ["R011"]);
+    for quiet in ["ليكن العلامة = 1\nليكن العلامت = 2\n", "س = 1\nص = 2\n", "ليكن العلامة = 1\nالعلامة = 2\n", "أ و ب = 1\n"] {
         let mut sm = SourceMap::new();
         let id = sm.add("م.nahj".to_string(), quiet.to_string());
         assert_eq!(lang0::warnings(&sm, id).len(), 0, "{quiet}");

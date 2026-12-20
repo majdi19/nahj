@@ -16,7 +16,7 @@ const check = (name, ok, info = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const norm = (t) => t.replace(/\r\n/g, '\n');
 const read = (p) => norm(readFileSync(here('../../أمثلة/' + p), 'utf8'));
-const TOUR = read('عرض/جولة/جولة.nahj'), GAME = read('مشاريع/لعبتي/لعبتي.nahj');
+const TOUR = read('عرض/جولة/جولة.nahj'), GAME = norm(readFileSync(here('../../lang0/tests/fixtures/publish/لعبتي.nahj'), 'utf8'));
 const BROKEN = TOUR.replace(/\n*$/, '') + '\nسامي = سحب 500 من سامي\n';
 check('the tour program is at most 12 lines (with the breaking line) and starts at line 1 with text', BROKEN.trimEnd().split('\n').length <= 12 && TOUR.split('\n')[0].trim() !== '');
 

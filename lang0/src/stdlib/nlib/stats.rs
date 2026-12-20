@@ -95,11 +95,50 @@ fn median(_: &mut Interp<'_>, a: &[Value]) -> Res {
 
 fn counts(v: &Value) -> Result<Vec<(Value, usize)>, String> {
     let l = list(v)?;
+    use std::collections::HashMap;
+    // العدّ بالتجزئة (أعداد ونصوص ومنطقي وعشري) مع حفظ ترتيب أول ظهور؛ البحث الخطي لما سوى ذلك فقط
     let mut c: Vec<(Value, usize)> = Vec::new();
+    let mut keyed: HashMap<crate::value::Key, usize> = HashMap::new();
+    let mut floats: HashMap<u64, usize> = HashMap::new();
+    let bits = |f: f64| if f == 0.0 { 0.0f64.to_bits() } else { f.to_bits() };
     for x in l {
-        match c.iter_mut().find(|(y, _)| values_eq(x, y)) {
-            Some(e) => e.1 += 1,
-            None => c.push((x.clone(), 1)),
+        let found: Option<usize> = match x {
+            Value::Int(i) => {
+                let f = *i as f64;
+                keyed.get(&crate::value::Key::Int(*i)).copied().or_else(|| {
+                    if f as i128 == *i as i128 { floats.get(&bits(f)).copied() } else { None }
+                })
+            }
+            Value::Str(_) | Value::Bool(_) => keyed.get(&crate::value::Key::from_value(x).unwrap()).copied(),
+            Value::Float(f) if f.is_nan() => None,
+            Value::Float(f) => {
+                let direct = floats.get(&bits(*f)).copied();
+                direct.or_else(|| {
+                    if f.fract() == 0.0 && f.abs() < 9.0e18 {
+                        keyed.get(&crate::value::Key::Int(*f as i64)).copied()
+                    } else if f.fract() == 0.0 && f.is_finite() {
+                        c.iter().position(|(y, _)| values_eq(x, y))
+                    } else {
+                        None
+                    }
+                })
+            }
+            _ => c.iter().position(|(y, _)| values_eq(x, y)),
+        };
+        match found {
+            Some(i) => c[i].1 += 1,
+            None => {
+                match x {
+                    Value::Int(_) | Value::Str(_) | Value::Bool(_) => {
+                        keyed.insert(crate::value::Key::from_value(x).unwrap(), c.len());
+                    }
+                    Value::Float(f) if !f.is_nan() => {
+                        floats.insert(bits(*f), c.len());
+                    }
+                    _ => {}
+                }
+                c.push((x.clone(), 1));
+            }
         }
     }
     Ok(c)
@@ -203,7 +242,7 @@ fn geometric_mean(_: &mut Interp<'_>, a: &[Value]) -> Res {
 fn harmonic_mean(_: &mut Interp<'_>, a: &[Value]) -> Res {
     arity(a, 1, 1)?;
     let d = data(&a[0], 1, "توافقي")?;
-    if d.iter().any(|v| matches!(v, Value::Int(i) if *i < 0) || matches!(v, Value::Big(b) if b.sign() == num_bigint::Sign::Minus)) {
+    if d.iter().any(|v| matches!(v, Value::Int(i) if *i < 0) || matches!(v, Value::Float(f) if *f < 0.0) || matches!(v, Value::Big(b) if b.sign() == num_bigint::Sign::Minus)) {
         return Err("المتوسط التوافقي لا يقبل أعدادًا سالبة".into());
     }
     if d.len() == 1 {
@@ -211,7 +250,7 @@ fn harmonic_mean(_: &mut Interp<'_>, a: &[Value]) -> Res {
     }
     // an integer beyond the float range cannot be inverted: like Python, a domain error (not a silent zero)
     if d.iter().any(|v| matches!(v, Value::Big(_)) && crate::num::value_to_f64(v).is_err()) {
-        return Err("المتوسط التوافقي لا يقبل أعدادًا تتجاوز مدى العشري".into());
+        return Err("المتوسط التوافقي لا يقبل أعدادًا كبيرة جدًا لا يتسع لها العدد العشري".into());
     }
     let xs = floats(&d)?;
     if xs.iter().any(|x| *x == 0.0) {
@@ -231,6 +270,10 @@ fn quantiles(_: &mut Interp<'_>, a: &[Value]) -> Res {
     };
     if n < 1 {
         return Err("يجب أن يكون عدد المجموعات ١ أو أكثر".into());
+    }
+    // سقف معقول: عدد المجموعات يأتي من المستخدم، والقائمة الناتجة تُبنى كاملة في الذاكرة
+    if n > 1_000_000 {
+        return Err("عدد المجموعات كبير جدًا (الحد الأقصى مليون)".into());
     }
     let mut d = data(&a[0], 0, "تقسيم")?;
     sorted(&mut d);
@@ -289,7 +332,7 @@ fn correlation(_: &mut Interp<'_>, a: &[Value]) -> Res {
     let (dx, dy) = (dev(&x, xb), dev(&y, yb));
     let (sxy, sxx, syy) = (sp(&dx, &dy)?, sp(&dx, &dx)?, sp(&dy, &dy)?);
     if sxx == 0.0 || syy == 0.0 {
-        return Err("لا يُحسب الارتباط إذا تساوت قيم إحدى القائمتين".into());
+        return Err("لا يمكن حساب الارتباط لأن كل قيم إحدى القائمتين متساوية".into());
     }
     fl(sxy / (sxx * syy).sqrt())
 }
@@ -299,7 +342,7 @@ fn linear_regression(_: &mut Interp<'_>, a: &[Value]) -> Res {
     let (dx, dy) = (dev(&x, xb), dev(&y, yb));
     let sxx = sp(&dx, &dx)?;
     if sxx == 0.0 {
-        return Err("لا يُحسب الانحدار إذا تساوت جميع قيم x".into());
+        return Err("لا يمكن حساب الانحدار لأن قيم القائمة الأولى (x) كلها متساوية".into());
     }
     let slope = sp(&dx, &dy)? / sxx;
     Ok(Value::list(vec![Value::Float(slope), Value::Float(yb - slope * xb)]))

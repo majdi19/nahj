@@ -139,7 +139,7 @@ fn state(it: &mut Interp<'_>) -> *mut VmState {
 #[cold]
 #[inline(never)]
 fn internal() -> Diagnostic {
-    Diagnostic::error("X000", Span::new(crate::span::FileId(0), 0, 0), "حدث عطل داخلي في المفسّر وتعذّر المتابعة.")
+    Diagnostic::error("X000", Span::new(crate::span::FileId(0), 0, 0), "حدث عطل داخل «نهج» نفسه، وهذا ليس خطأ في برنامجك.")
 }
 
 fn ctl(c: Ctl) -> Diagnostic {

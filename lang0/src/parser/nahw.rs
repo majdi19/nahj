@@ -75,8 +75,8 @@ impl<'s> Parser<'s> {
         let value = self.parse_expr()?;
         let span = name.span.to(value.span);
         if self.block_depth > 0 {
-            let d = Diagnostic::error("P033", span, concat!("«", w!(ctx.is), "» (تعريف دائم) تُكتب في أول السطر خارج الكتل والدوال."))
-                .with_help(concat!("داخل الكتلة استعمل «", w!(kw.let), "»، أو انقل السطر إلى أول البرنامج."));
+            let d = Diagnostic::error("P033", span, concat!("«", w!(ctx.is), "» تُكتب في أول السطر فقط، ولا تصح داخل كتلة أو دالة."))
+                .with_help(concat!("اكتب «", w!(kw.let), "» بدلها داخل الكتلة، أو انقل السطر إلى أول البرنامج."));
             return Err(self.error(d));
         }
         let taken = crate::words::GLOBAL_NAMES.iter().any(|g| lexer::normalize_ident(g) == name.name)

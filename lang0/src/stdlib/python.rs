@@ -78,7 +78,7 @@ fn to_py<'py>(py: Python<'py>, v: &Value) -> Result<Bound<'py, PyAny>, String> {
             None => Ok(py.None().into_bound(py)),
         },
         Value::Python(o) => Ok(o.bind(py).clone()),
-        other => Err(format!("لا يمكن تحويل قيمة من نوع {} إلى بايثون", other.type_name())),
+        other => Err(format!("لا يمكن تحويل قيمة من نوع {} إلى بايثون. استخدم عددًا أو نصًا أو قيمة منطقية أو قائمة أو قاموسًا.", other.type_name())),
     }
 }
 
@@ -94,7 +94,15 @@ fn big_from_py(obj: &Bound<'_, PyAny>) -> Option<Value> {
     Some(Value::from_big(num_bigint::BigInt::from_signed_bytes_le(&bytes)))
 }
 
+/// أقصى عمق لتحويل الحاويات: أبعد منه يبقى الكائن مبهمًا بدل أن يفيض المكدس.
+const MAX_PY_DEPTH: usize = 200;
+
 fn from_py(it: &Interp<'_>, obj: Bound<'_, PyAny>) -> Value {
+    from_py_in(it, obj, &mut Vec::new())
+}
+
+/// `open` عناوين الحاويات قيد التحويل: دورة (قائمة تحوي نفسها) أو عمق زائد يُبقي الكائن مبهمًا.
+fn from_py_in(it: &Interp<'_>, obj: Bound<'_, PyAny>, open: &mut Vec<usize>) -> Value {
     let opaque = |o: Bound<'_, PyAny>| Value::Python(Rc::new(o.unbind()));
     if obj.is_none() {
         return it.make_none();
@@ -122,23 +130,16 @@ fn from_py(it: &Interp<'_>, obj: Bound<'_, PyAny>) -> Value {
             return Value::str(s);
         }
     }
-    if let Ok(l) = obj.cast::<PyList>() {
-        return Value::list(l.iter().map(|x| from_py(it, x)).collect());
-    }
-    if let Ok(t) = obj.cast::<PyTuple>() {
-        return Value::list(t.iter().map(|x| from_py(it, x)).collect());
-    }
-    if let Ok(d) = obj.cast::<PyDict>() {
-        let mut m = Dict::default();
-        for (k, x) in d.iter() {
-            match Key::from_value(&from_py(it, k)) {
-                Some(k) => {
-                    m.insert(k, from_py(it, x));
-                }
-                None => return opaque(obj), // keys we can't hold: keep the dict opaque
-            }
+    let is_container = obj.cast::<PyList>().is_ok() || obj.cast::<PyTuple>().is_ok() || obj.cast::<PyDict>().is_ok();
+    if is_container {
+        let addr = obj.as_ptr() as usize;
+        if open.len() >= MAX_PY_DEPTH || open.contains(&addr) {
+            return opaque(obj);
         }
-        return Value::Dict(Rc::new(m));
+        open.push(addr);
+        let r = from_py_container(it, &obj, open);
+        open.pop();
+        return r.unwrap_or_else(|| opaque(obj));
     }
     // NumPy scalars (np.int64, np.float64...) are not int/float subclasses: unwrap via `.item()`.
     let is_np_scalar = obj
@@ -149,17 +150,42 @@ fn from_py(it: &Interp<'_>, obj: Bound<'_, PyAny>) -> Value {
         && obj.getattr("ndim").and_then(|n| n.extract::<i64>()).map_or(false, |n| n == 0);
     if is_np_scalar {
         if let Ok(x) = obj.call_method0("item") {
-            return from_py(it, x);
+            return from_py_in(it, x, open);
         }
     }
     opaque(obj)
+}
+
+/// قائمة أو صف أو قاموس؛ `None` إن احتوى القاموس مفاتيح لا نحملها (يبقى مبهمًا).
+fn from_py_container(it: &Interp<'_>, obj: &Bound<'_, PyAny>, open: &mut Vec<usize>) -> Option<Value> {
+    if let Ok(l) = obj.cast::<PyList>() {
+        let mut v = Vec::new();
+        for x in l.iter() {
+            v.push(from_py_in(it, x, open));
+        }
+        return Some(Value::list(v));
+    }
+    if let Ok(t) = obj.cast::<PyTuple>() {
+        let mut v = Vec::new();
+        for x in t.iter() {
+            v.push(from_py_in(it, x, open));
+        }
+        return Some(Value::list(v));
+    }
+    let d = obj.cast::<PyDict>().ok()?;
+    let mut m = Dict::default();
+    for (k, x) in d.iter() {
+        let k = Key::from_value(&from_py_in(it, k, open))?;
+        m.insert(k, from_py_in(it, x, open));
+    }
+    Some(Value::Dict(Rc::new(m)))
 }
 
 /// Runs `f` with the GIL; Python errors and Rust panics both come back as `Err(text)`.
 fn with_py<T>(f: impl FnOnce(Python<'_>) -> Result<T, String>) -> Result<T, String> {
     match catch_unwind(AssertUnwindSafe(|| Python::attach(f))) {
         Ok(r) => r,
-        Err(_) => Err("خطأ داخلي بجسر بايثون".to_string()),
+        Err(_) => Err("حدث عطل داخلي في الجسر بين نهج وبايثون، وليس في برنامجك. أبلغ عن هذا العطل مع البرنامج الذي شغّلته.".to_string()),
     }
 }
 

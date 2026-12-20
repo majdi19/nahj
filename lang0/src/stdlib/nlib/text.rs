@@ -107,6 +107,10 @@ fn nl(indent: Option<usize>, depth: usize, out: &mut String) {
 }
 
 fn write_json(v: &Value, indent: Option<usize>, depth: usize, out: &mut String) -> Result<(), String> {
+    // حد العمق كحد المحلل `loads`، كي لا يطفح المكدس مع قيمة متداخلة بعمق كبير
+    if depth > 200 {
+        return Err("القيمة متداخلة بعمق كبير جدًا (الحد 200 مستوى) فلا يمكن تحويلها إلى JSON".into());
+    }
     let sep = if indent.is_some() { "," } else { ", " };
     match v {
         Value::Unit => out.push_str("null"),
@@ -166,7 +170,7 @@ fn write_json(v: &Value, indent: Option<usize>, depth: usize, out: &mut String) 
             Some(x) => write_json(x, indent, depth, out)?,
             None => out.push_str("null"),
         },
-        o => return Err(format!("قيمة من نوع {} لا يمكن تحويلها إلى جيسون", o.type_name())),
+        o => return Err(format!("لا يمكن تحويل قيمة من نوع {} إلى JSON", o.type_name())),
     }
     Ok(())
 }
@@ -214,16 +218,16 @@ impl P<'_> {
             self.i += word.len();
             Ok(v)
         } else {
-            self.err("قيمة غير مفهومة")
+            self.err("النص الذي كتبته لا يمثل قيمة صحيحة يمكن قراءتها. اكتب القيمة بصيغة صحيحة: عددًا، أو نصًا بين علامتي اقتباس، أو true أو false أو null.")
         }
     }
 
     fn value(&mut self, depth: usize) -> Res {
         if depth > 200 {
-            return self.err("التداخل أعمق من الحد المسموح");
+            return self.err("القوائم أو القواميس داخل بعضها أكثر مما يسمح به النص. قلّل عدد المستويات أو بسّط البيانات.");
         }
         self.ws();
-        let Some(&c) = self.s.get(self.i) else { return self.err("انتهى النص قبل اكتمال القيمة") };
+        let Some(&c) = self.s.get(self.i) else { return self.err("انتهى نص JSON قبل أن تكتمل القيمة المقروءة. أكمل النص بإغلاق كل علامة تنصيص وقوس فتحتها.") };
         match c {
             b'{' => {
                 self.i += 1;
@@ -253,7 +257,7 @@ impl P<'_> {
                             self.i += 1;
                             return Ok(Value::Dict(std::rc::Rc::new(d)));
                         }
-                        _ => return self.err("متوقع «,» أو «}»"),
+                        _ => return self.err("النص ليس بصيغة JSON صحيحة: وجدنا رمزًا لا يناسب هنا، والمطلوب «,» أو «}». ضع الفاصلة اللاتينية «,» بين العناصر، أو أغلق الكائن بـ«}»."),
                     }
                 }
             }
@@ -274,7 +278,7 @@ impl P<'_> {
                             self.i += 1;
                             return Ok(Value::list(l));
                         }
-                        _ => return self.err("متوقع «,» أو «]»"),
+                        _ => return self.err("النص ليس بصيغة JSON صحيحة: وجدنا رمزًا لا يناسب هنا، والمطلوب «,» أو «]». استعمل الفاصلة اللاتينية «,» لا العربية «،»، أو أغلق القائمة بـ«]»."),
                     }
                 }
             }
@@ -289,7 +293,7 @@ impl P<'_> {
             b'I' => self.lit("Infinity", Value::Float(f64::INFINITY)),
             b'-' if self.src[self.i..].starts_with("-Infinity") => self.lit("-Infinity", Value::Float(f64::NEG_INFINITY)),
             b'-' | b'0'..=b'9' => self.number(),
-            _ => self.err("قيمة غير مفهومة"),
+            _ => self.err("النص الذي كتبته لا يمثل قيمة صحيحة يمكن قراءتها. اكتب القيمة بصيغة صحيحة: عددًا، أو نصًا بين علامتي اقتباس، أو true أو false أو null."),
         }
     }
 
@@ -308,7 +312,7 @@ impl P<'_> {
         if self.s.get(self.i) == Some(&b'0') {
             self.i += 1;
         } else if digits(self) == 0 {
-            return self.err("رقم غير صحيح");
+            return self.err("هذا الرقم ليس مكتوبًا بصيغة JSON سليمة. اكتب الرقم بأرقام 0-9 فقط، مثل 12 أو 3.5، دون حروف أو فراغات.");
         }
         let mut float = false;
         if self.s.get(self.i) == Some(&b'.') && self.s.get(self.i + 1).map_or(false, |c| c.is_ascii_digit()) {
@@ -336,7 +340,7 @@ impl P<'_> {
         }
         match t.parse::<f64>() {
             Ok(f) => Ok(Value::Float(f)),
-            Err(_) => self.err("رقم غير صحيح"),
+            Err(_) => self.err("هذا الرقم ليس مكتوبًا بصيغة JSON سليمة. اكتب الرقم بأرقام 0-9 فقط، مثل 12 أو 3.5، دون حروف أو فراغات."),
         }
     }
 
@@ -360,7 +364,7 @@ impl P<'_> {
             match c {
                 '"' => return Ok(out),
                 '\\' => {
-                    let Some(e) = self.src[self.i..].chars().next() else { return self.err("نهاية مفاجئة") };
+                    let Some(e) = self.src[self.i..].chars().next() else { return self.err("انتهى النص المقروء قبل أن يكتمل. تأكد أن النص كامل وغير مقطوع.") };
                     self.i += e.len_utf8();
                     match e {
                         '"' | '\\' | '/' => out.push(e),
@@ -383,10 +387,10 @@ impl P<'_> {
                             }
                             out.push(char::from_u32(u).unwrap_or('\u{FFFD}'));
                         }
-                        _ => return self.err("رمز هروب غير صحيح"),
+                        _ => return self.err("كتبتَ بعد علامة \\ حرفًا لا يُعدّ هروبًا صحيحًا في JSON. اكتب \\n للسطر الجديد، أو \\t للجدولة، أو \\\\ للعلامة \\ نفسها."),
                     }
                 }
-                c if (c as u32) < 0x20 => return self.err("رمز تحكم داخل نص"),
+                c if (c as u32) < 0x20 => return self.err("في النص سطر جديد أو حرف غير مرئي لا يجوز كتابته مباشرة. احذف الحرف، أو اكتب \\n إن أردت سطرًا جديدًا."),
                 c => out.push(c),
             }
         }
@@ -404,7 +408,7 @@ pub(super) fn from_json(none: Value, src: &str) -> Res {
     let v = p.value(0)?;
     p.ws();
     if p.i != p.s.len() {
-        return p.err("يوجد نص زائد بعد القيمة");
+        return p.err("بقي نص زائد بعد نهاية القيمة. احذف النص الزائد بعد القيمة.");
     }
     Ok(v)
 }

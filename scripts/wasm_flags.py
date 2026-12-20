@@ -1,4 +1,4 @@
-"""Rust flags of every wasm build: local paths (they hold the Windows user name) are replaced by short neutral ones, because
+"""Rust flags of every wasm build: opt-level=z for every crate, and local paths (they hold the Windows user name) are replaced by short neutral ones, because
 the panic locations of std and of the dependencies are stored inside the .wasm files and travel with every published page.
 
 Prints the value of CARGO_ENCODED_RUSTFLAGS (flags separated by 0x1f, so paths may hold spaces). Used by web/build.sh,
@@ -21,7 +21,10 @@ def flags():
     pairs = [(ROOT, "/src"), (target, "/target"), (cargo, "/cargo"), (rustup, "/rustup"),
              (sysroot / "lib" / "rustlib" / "src" / "rust", "/rust")]
     pairs += [(d, "/cargo") for d in sorted((cargo / "registry" / "src").glob("*"))]
-    return "\x1f".join(f"--remap-path-prefix={old}={new}" for old, new in pairs)
+    remaps = [f"--remap-path-prefix={old}={new}" for old, new in pairs]
+    # size-optimise the dependencies too (indexmap, hashbrown, num-bigint, unicode-segmentation): the build commands only pass
+    # `-C opt-level=z` to the final crate. Measured: the core wasm 1081 -> 1061 KB, same behaviour. (The native build is not affected.)
+    return "\x1f".join(remaps + ["-C", "opt-level=z"])
 
 
 if __name__ == "__main__":

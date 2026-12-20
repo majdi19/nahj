@@ -17,6 +17,11 @@ pub const LEGACY_EXT: &str = "l0";
 pub const ARABIC_EXT: &str = "نهج";
 /// The folder that holds packs: `حزم/NAME/NAME.nahj` or `NAME.noon` (see `packs`).
 pub const PACK_DIR: &str = "حزم";
+/// The same folder with an ASCII name, for a package that may hold no non-ASCII path (the Store): `packs/names.txt` maps
+/// each pack name to an ASCII folder (`ترتيب=sorting`), and the pack is `packs/sorting/sorting.nahj`. Tried after `PACK_DIR`.
+pub const PACK_DIR_ASCII: &str = "packs";
+/// The index file inside `PACK_DIR_ASCII`: one `name=folder` per line.
+pub const PACK_INDEX_ASCII: &str = "names.txt";
 /// The name diagnostics show for a program that has no file (browser, REPL, editor buffer).
 pub const PROGRAM_FILE: &str = "برنامج.nahj";
 
@@ -37,6 +42,17 @@ pub fn is_source_ext(ext: &std::ffi::OsStr) -> bool {
 pub const WIDTH_LETTERS: [char; 2] = ['ط', 'ص'];
 /// Version shown by the CLI.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The opt-in fast path flag (`lang0 --سريع ملف.nahj`) and its ASCII twin: infer types, emit Rust, `rustc -O`, run; fall back to the engine.
+pub const FAST_FLAGS: &[&str] = &["--سريع", "--fast"];
+/// With the fast path: say on stderr why a program did not take it.
+pub const FAST_EXPLAIN_FLAGS: &[&str] = &["--اشرح", "--explain"];
+/// One line on stderr when `--سريع` was given and the program ran on the engine instead.
+pub const FAST_FELL_BACK: &str = "ملاحظة: لم يتوفر المسار السريع لهذا البرنامج فشُغّل بالمحرك العادي (أضف --اشرح لمعرفة السبب).";
+/// The same when this build has no fast path.
+pub const FAST_MISSING: &str = "ملاحظة: هذه النسخة بلا المسار السريع فشُغّل البرنامج بالمحرك العادي.";
+/// The prefix of the reason lines of `--اشرح`.
+pub const FAST_REASON: &str = "المسار السريع: ";
 
 /// How numbers are printed by `اطبع` / string conversion and in diagnostics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,7 +132,7 @@ pub enum Kw {
 /// - `CANONICAL_SPELLING`: what the formatter writes for a normalized spelling (synonyms, hamza variants, the prefixed `ليكن`).
 ///   Agreement forms (لتكن، تقل، تساوي، لها، مرة...) are NOT listed: they are grammar, so the formatter keeps them as written.
 /// - `comparison_word`: the first word of `أكبر من` etc.
-pub use crate::words::{comparison_word, BARE_ELSE, CANONICAL_SPELLING, KEYWORDS, LINE_START_LET, WAW_FA_IF};
+pub use crate::words::{comparison_word, BARE_ELSE, CANONICAL_SPELLING, KEYWORDS, LINE_START_LET, LINE_START_WHILE, WAW_FA_IF};
 
 /// Canonical text for a keyword written as `normalized` (identity when already canonical).
 pub fn canonical_spelling(normalized: &str) -> &str {

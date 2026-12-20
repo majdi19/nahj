@@ -1,0 +1,145 @@
+#![allow(unused_mut, unused_variables, unused_parens, dead_code, unused_assignments, non_snake_case, unused_imports)]
+// بيئة تشغيل ذاتية للمسار السريع: ما يلزم من حساب نهج ونصه بلا مكتبات خارجية (رست وحده).
+// كل ما لا تغطيه (عدد أكبر من i64، نص خارج المجموعة المعروفة، خطأ تشغيل) يخرج برمز خاص فيعيد المحرك تشغيل البرنامج.
+mod l0 {
+    /// لا يستطيع المسار السريع إكمال هذا البرنامج (تجاوز، نص غير معروف...): يعيده المحرك.
+    pub fn bail() -> ! { std::process::exit(86) }
+    /// خطأ تشغيل (قسمة على صفر، فهرس خارج القائمة...): يعيد المحرك التشغيل فيُظهر رسالته هو.
+    pub fn bail_err() -> ! { std::process::exit(87) }
+    pub mod value {
+        #[derive(Clone, Debug)]
+        pub enum Value { Int(i64), Float(f64) }
+        impl PartialEq for Value {
+            fn eq(&self, o: &Value) -> bool { super::num::cmp_numbers(self, o) == Some(std::cmp::Ordering::Equal) }
+        }
+        #[derive(Clone, PartialEq, Eq, Hash)]
+        pub struct Key(i64);
+        impl Key {
+            pub fn from_value(v: &Value) -> Option<Key> { match v { Value::Int(i) => Some(Key(*i)), _ => None } }
+        }
+        pub fn fmt_float(f: f64) -> String {
+            if f.is_nan() { return "غير_رقم".into(); }
+            if f.is_infinite() { return if f > 0.0 { "∞".into() } else { "-∞".into() }; }
+            if f.fract() == 0.0 { format!("{:.1}", f) } else { shortest_like_python(f) }
+        }
+        fn shortest_like_python(f: f64) -> String {
+            let plain = format!("{}", f);
+            if (f * 1048576.0).fract() != 0.0 { return plain; }
+            let Some(dot) = plain.find('.') else { return plain };
+            let (head, frac) = (&plain[..dot], &plain[dot + 1..]);
+            let last = match frac.as_bytes().last() { Some(d) if d % 2 == 1 => *d, _ => return plain };
+            let stem = &frac[..frac.len() - 1];
+            let even = (last - 1) as char;
+            let exact = format!("{:.*}", frac.len() + 20, f);
+            let want = format!("{head}.{stem}{even}5");
+            if !exact.starts_with(&want) || !exact[want.len()..].bytes().all(|c| c == b'0') { return plain; }
+            let cand = format!("{head}.{stem}{even}");
+            match cand.parse::<f64>() { Ok(v) if v == f => cand, _ => plain }
+        }
+    }
+    pub mod num {
+        use super::value::Value;
+        use std::cmp::Ordering;
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum NumErr { Overflow, DivZero }
+        pub type NumResult<T> = Result<T, NumErr>;
+        #[derive(Clone, Copy, Debug)]
+        pub enum IntOp { Add, Sub, Mul, FloorDiv, Mod, Pow }
+        #[derive(Clone, Copy)]
+        pub enum N { S(i64) }
+        fn floor_div_i64(p: i64, q: i64) -> i64 { let d = p / q; if p % q != 0 && ((p < 0) != (q < 0)) { d - 1 } else { d } }
+        fn mod_i64(p: i64, q: i64) -> i64 { let r = p % q; if r != 0 && ((r < 0) != (q < 0)) { r + q } else { r } }
+        fn ints(a: &Value, b: &Value) -> NumResult<(i64, i64)> { match (a, b) { (Value::Int(p), Value::Int(q)) => Ok((*p, *q)), _ => Err(NumErr::Overflow) } }
+        pub fn neg(v: &Value) -> NumResult<Value> { match v { Value::Int(i) => i.checked_neg().map(Value::Int).ok_or(NumErr::Overflow), _ => Err(NumErr::Overflow) } }
+        pub fn abs(v: &Value) -> NumResult<Value> { match v { Value::Int(i) => i.checked_abs().map(Value::Int).ok_or(NumErr::Overflow), _ => Err(NumErr::Overflow) } }
+        pub fn int_arith(op: IntOp, a: &Value, b: &Value) -> NumResult<Value> {
+            let (p, q) = ints(a, b)?;
+            let r = match op {
+                IntOp::Add => p.checked_add(q),
+                IntOp::Sub => p.checked_sub(q),
+                IntOp::Mul => p.checked_mul(q),
+                IntOp::FloorDiv => { if q == 0 { return Err(NumErr::DivZero); } p.checked_div_euclid(q).map(|_| floor_div_i64(p, q)) }
+                IntOp::Mod => { if q == 0 { return Err(NumErr::DivZero); } if q == -1 { return Ok(Value::Int(0)); } Some(mod_i64(p, q)) }
+                IntOp::Pow => {
+                    if q >= 0 { if q <= u32::MAX as i64 { p.checked_pow(q as u32) } else { None } }
+                    else if p == 0 { return Err(NumErr::DivZero); }
+                    else { return Ok(Value::Float((p as f64).powf(q as f64))); }
+                }
+            };
+            r.map(Value::Int).ok_or(NumErr::Overflow)
+        }
+        pub fn value_to_f64(v: &Value) -> NumResult<f64> { match v { Value::Int(i) => Ok(*i as f64), Value::Float(f) => Ok(*f) } }
+        /// أكبر من 9e18: يُترك للمحرك (عدد كبير).
+        pub fn float_to_int(f: f64) -> Option<Value> {
+            if !f.is_finite() { return None; }
+            let t = f.trunc();
+            if t.abs() < 9.0e18 { Some(Value::Int(t as i64)) } else { None }
+        }
+        pub fn cmp_int_float(a: N, f: f64) -> Option<Ordering> {
+            if f.is_nan() { return None; }
+            if f.is_infinite() { return Some(if f > 0.0 { Ordering::Less } else { Ordering::Greater }); }
+            let N::S(i) = a;
+            if f.abs() >= 1.0e30 { return Some(if f > 0.0 { Ordering::Less } else { Ordering::Greater }); }
+            let fl = f.floor();
+            Some(match (i as i128).cmp(&(fl as i128)) { Ordering::Equal => if f > fl { Ordering::Less } else { Ordering::Equal }, o => o })
+        }
+        pub fn cmp_ints(a: &Value, b: &Value) -> Option<Ordering> { match (a, b) { (Value::Int(x), Value::Int(y)) => Some(x.cmp(y)), _ => None } }
+        pub fn cmp_numbers(a: &Value, b: &Value) -> Option<Ordering> {
+            match (a, b) {
+                (Value::Float(x), Value::Float(y)) => x.partial_cmp(y),
+                (Value::Float(x), Value::Int(i)) => cmp_int_float(N::S(*i), *x).map(Ordering::reverse),
+                (Value::Int(i), Value::Float(y)) => cmp_int_float(N::S(*i), *y),
+                _ => cmp_ints(a, b),
+            }
+        }
+        pub fn true_div(a: &Value, b: &Value) -> NumResult<f64> {
+            let (p, q) = ints(a, b)?;
+            if q == 0 { return Err(NumErr::DivZero); }
+            if p.unsigned_abs() <= (1u64 << 53) && q.unsigned_abs() <= (1u64 << 53) { Ok(p as f64 / q as f64) } else { Err(NumErr::Overflow) }
+        }
+        pub fn int_to_string(v: &Value) -> String { match v { Value::Int(i) => i.to_string(), _ => String::new() } }
+    }
+    pub mod seq {
+        pub fn is_extend(c: char) -> bool {
+            matches!(c as u32, 0x0300..=0x036F | 0x0610..=0x061A | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06DC | 0x06DE..=0x06E4 | 0x06E7 | 0x06E8 | 0x06EA..=0x06ED | 0x200C)
+        }
+        // حروف نعرف حدود عناقيدها يقينًا (ASCII والعربية واللاتينية الأساسية ورموز الترقيم): غيرها يترك المسألة للمحرك.
+        fn known(c: char) -> bool {
+            let u = c as u32;
+            if u < 0x80 { return true; }
+            if is_extend(c) { return true; }
+            match u {
+                0xA0..=0xFF => u != 0xAD,
+                0x100..=0x24F => true,
+                0x0600..=0x06FF => !matches!(u, 0x0600..=0x0605 | 0x061C | 0x06DD),
+                0x0750..=0x077F => true,
+                0x2010..=0x2027 | 0x2030..=0x205E => true,
+                0xFB50..=0xFDCF | 0xFDF0..=0xFDFF | 0xFE70..=0xFEFE => true,
+                _ => false,
+            }
+        }
+        fn is_ctl(c: char) -> bool { (c as u32) < 0x20 || c as u32 == 0x7F }
+        /// بدايات العناقيد (بايتات)، أو تخرج إلى المحرك إن وُجد حرف غير معروف أو «\r».
+        pub fn starts(s: &str) -> Vec<usize> {
+            let mut v = Vec::with_capacity(s.len());
+            let mut prev_ctl = true;
+            for (i, c) in s.char_indices() {
+                if c == '\r' || !known(c) { super::bail(); }
+                if v.is_empty() || prev_ctl || !is_extend(c) { v.push(i); }
+                prev_ctl = is_ctl(c);
+            }
+            v
+        }
+        pub fn clusters(s: &str) -> Vec<&str> {
+            let st = starts(s);
+            (0..st.len()).map(|k| &s[st[k]..st.get(k + 1).copied().unwrap_or(s.len())]).collect()
+        }
+        pub fn str_len(s: &str) -> usize { if s.is_ascii() { s.len() } else { starts(s).len() } }
+        pub fn str_nth(s: &str, k: usize) -> &str {
+            if s.is_ascii() { &s[k..k + 1] } else {
+                let st = starts(s);
+                match st.get(k) { Some(&a) => &s[a..st.get(k + 1).copied().unwrap_or(s.len())], None => "" }
+            }
+        }
+    }
+}

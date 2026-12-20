@@ -745,7 +745,7 @@ impl Gen {
         let elem = a0.elem();
         match b {
             "len" | "item_len" => Ty::Int,
-            "text" | "join" | "trim" | "replace" => Ty::Str,
+            "text" | "join" | "trim" | "replace" | "upper" | "lower" => Ty::Str,
             "int" => match a0 {
                 Ty::Str | Ty::Prim => Ty::Res,
                 Ty::Bot => Ty::Bot,
@@ -784,7 +784,7 @@ impl Gen {
                 let src = args.iter().find(|a| a.name.as_ref().map_or(false, |n| n.name == wn!(kw.from))).map(|a| self.ty_expr(&a.value)).unwrap_or(Ty::Unknown);
                 src.elem()
             }
-            "sorted" | "reversed" => a0.clone(),
+            "sorted" | "reversed" | "slice" => a0.clone(),
             "contains" | "starts" | "ends" | "succeeded" | "exists" => Ty::Bool,
             "split" | "lines" | "chars" => Ty::List(Box::new(Ty::Str)),
             "ord" => Ty::Int,

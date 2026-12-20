@@ -76,7 +76,7 @@ pub fn run(z3: &Path, script: &str, timeout_ms: u32) -> Result<Answer, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("تعذّر تشغيل Z3 ({}): {e}", z3.display()))?;
+        .map_err(|e| format!("لم يعمل برنامج التحقق في المسار {}. قد يعني هذا أنه غير مثبت. السبب: {e}", z3.display()))?;
     child.stdin.take().ok_or("Z3 stdin")?.write_all(script.as_bytes()).map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -106,7 +106,7 @@ pub fn parse_output(text: &str) -> Result<Answer, String> {
             Ok(Answer::Sat(values))
         }
         "unknown" | "timeout" => Ok(Answer::Unknown(first.trim().to_string())),
-        other => Err(format!("جواب غير متوقع من Z3: {other} {}", rest.lines().next().unwrap_or(""))),
+        other => Err(format!("أرسل برنامج الإثبات Z3 جوابًا لا تفهمه نهج: {other} {}", rest.lines().next().unwrap_or(""))),
     }
 }
 

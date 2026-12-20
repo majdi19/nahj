@@ -14,11 +14,24 @@ aliases live in `كلمات.txt`.
 
 ## Names and the article ال
 - `ليكن عمر = 18` defines `عمر` (mutable). `ثابت ط = 3.14` defines a constant (X007 on assignment).
+- Decision 13: `ليكن NAME = ...` (or `اجعل`) of a name already defined in an enclosing block of the same function assigns to it, exactly like `NAME = ...`; it does not create a second variable. A name defined outside the function is still a new local there.
 - «ليكن» is optional: `عمر = 18` defines `عمر` when no such name is visible, else assigns. The new name has the block
   scope of «ليكن». A new name close to a visible one runs, with the warning R004.
+- «ليكن» (or its prose spelling «اجعل») of a name that an ENCLOSING block of the same function (or of the same top-level body) already
+  declared does not declare a new variable: it assigns, exactly like `NAME = ...` (decision 13). So `اجعل ن = ن + ح` in a loop body
+  adds to the outer `ن`. A function starts a fresh scope (a name that exists only outside it is declared again inside), the same
+  block keeps redeclaring as before, and a constant is never assigned (an inner «ليكن» of a constant's name declares a new variable).
 - Inside the value of «ليكن», outside parentheses and `إذا .. وإلا`, `و NAME =` (a single `=`) starts the next definition;
   every other «و» is the logical one (`و ب == 2`). That NAME must be new: a visible or repeated one is P044.
   `ليكن A و B` without a value is P042; `A و B = 1، 2` is P043.
+- **Soft words (by position).** `مرات` / `مرة` are a keyword only right after the count of a `كرر` line; `نوع` `حالة` `كرر` only as the first word of a line;
+  `توقف` `تابع` as the first word of a line, after `وإلا`, or as the one-line body at the end of an `إذا` / `طالما` line (`إذا س > 3 توقف`).
+  Anywhere else they are ordinary names (`ليكن مرات = 3`, a parameter, a field, a loop variable, a text part `{مرات}`). The value words
+  `صح خطأ لا قائمة قاموس نجاح فشل` stay reserved everywhere (P014 suggests a ready name: `نجاح_العملية`).
+- **Spellings of a name.** `أ إ آ ٱ` are `ا`, `ة` is `ه`, `ى` is `ي`, and the harakat are ignored (the lexer drops all of them). The first spelling of a
+  name in the file is its canonical one: any other spelling of it is read as that one, and the formatter writes the canonical one. Two
+  DEFINITIONS in one scope (the file, or one `عرّف`) whose names differ only that way (`كرة` / `كره`) are the error P049. The words of the language are
+  never folded (`علي` stays a name, never `على`), and texts and data never are (`"أمل" == "امل"` is false).
 - References may be written with or without ال: lookup tries the exact name, then without a leading
   `ال`, then with `ال` added. So `العمر`, `عمر` both refer to `عمر`.
 - **Application rule (purely syntactic):** an identifier that does NOT start with `ال`, is not a
@@ -79,7 +92,7 @@ Variants: `دائرة لها نق 2`, plain variant just `أحمر`.
 4. `ليس` prefix
 5. comparison (non-associative), words: `يساوي`/`تساوي` (==), `لا يساوي`/`لا تساوي` (!=), `أكبر من`,
    `أصغر من`, `لا يقل عن`/`لا تقل عن` (>=), `لا يزيد عن`/`لا تزيد عن` (<=); also symbols `== != < > <= >=` (and `≠ ≤ ≥`, which the formatter rewrites);
-   membership `ضمن` (`س ضمن القائمة`)
+   membership `ضمن` (`س ضمن القائمة`; negated `س ليس ضمن القائمة` or `ليس س ضمن القائمة`; `في` is not membership: X009 with the line written with `ضمن`)
 6. `+ -`
 7. `* × / ÷ %` (`//` floor division; `×` = `*`, `÷` = `/`)
 8. unary `-`
@@ -87,13 +100,18 @@ Variants: `دائرة لها نق 2`, plain variant just `أحمر`.
 10. postfix fallback `X عند الفشل Y` (Y if X is فشل/لا شيء, else unwrapped X) — parsed after a full app
 11. application / atom, then optional relative clause:
     `X التي|الذي|الذين|اللواتي|اللتي PRED` = filter list X where PRED holds for each element e;
-    PRED = `COMPARISON-OP additive` (e OP rhs) or `NAME` (predicate function/method applied to e).
+    PRED = `COMPARISON-OP additive` (e OP rhs), `NAME` (predicate function/method applied to e), or a function value between
+    brackets applied to e: `ب التي (ن يعطي ن > 5)` (a bracketed value that is no lambda or name is refused with the way to write it).
     The clause attaches to the nearest noun phrase: `عدد العلامات التي لا تقل عن 80` = عدد(filter).
-12. atoms: number, string `"..."` (`{expr}` interpolation still supported; escapes `\س` = `\n`, `\ج` = `\t`, `\\`, `\"`, `\{`, `\}`; in a string that starts like `C:\` the two Arabic letters stay error L008), `صح`, `خطأ` (alias غلط),
+12. atoms: number (`3`, `3.5`, and the scientific `1e6`, `1.0e20`, `2.5e-3`, which are floats; Western digits in the exponent; the formatter keeps them as written), string `"..."` (`{expr}` interpolation still supported, and the code inside the braces may hold texts: `"أول: {"ا" + "ب"}"`, `"{ا + ""}"`, like PEP 701; escapes `\س` = `\n`, `\ج` = `\t`, `\\`, `\"`, `\{`, `\}`; in a string that starts like `C:\` the two Arabic letters stay error L008), `صح`, `خطأ` (alias غلط),
     name, `( expr )`, `نجاح X`, `فشل X`, `حاول X` (propagate failure = old ؟), `لا شيء`,
     list literal `قائمة A و B و C` / `قائمة فارغة` / `قائمة` + NEWLINE INDENT one item per line DEDENT,
     dict literal `قاموس "أ" هو 1 و "ب" هو 2` / `قاموس فارغ` / vertical form,
-    constructor `NAME له|لها FIELD expr (و FIELD expr)*`.
+    `قائمة` / `قاموس` alone (end of the statement, `)`, `،`, `و`, or a preposition after it) is the empty one (the formatter writes `قائمة فارغة` / `قاموس فارغ`),
+    constructor `NAME له|لها FIELD expr (و FIELD expr)*`; in a list of constructors a lone declared variant name after `و`
+    (`قائمة دائرة لها نق 1 و نقطة`) is the next item: a field is a name followed by its value.
+    A call may be written with brackets in every position (`مربع(4) + 1`, `ف(أ، ب)`): the commas stand for `مع`, or, for a function that
+    has no `مع` slot, fill its slots (`عنصر(1، ق)` = `عنصر 1 من ق`; a user function in the order of its header; a built-in with several slots is refused with the line to write).
 Comments: `--` or `#` to end of line.
 
 ### Arithmetic in words (قرارات/الحساب-بالكلمات.md)
@@ -164,11 +182,13 @@ An integer beyond the float range meeting a float (`عشري`, `جذر`, `+ 0.5`
 position (`عنصر`, `احذف`, `ضع`) is X005 (out of range: no list has that many places); a repeat count, a loop bound, a digit count or a pin is X002
 (the value does not fit the place); the native libraries report X026. Written big literals are fine (`اطبع 123456789012345678901234567890`).
 The Arduino output keeps 32-bit integers and says so in a comment at the top of the file.
-Collections (1-BASED positions everywhere): `عدد X`/`طول X`, `مجموع`, `متوسط`, `أكبر`, `أصغر`
+Collections (1-BASED positions everywhere, with no wrap-around: position 0 and a negative position are errors, the last element is `عنصر (طول X) من X`
+or `X[طول X]`; a written `X[0]` / `X[-1]` is the error P048 with the corrected line, a computed one is X005 while running. `العنصر N من X` is the same word as `عنصر N من X`.
+A loop `لكل ي من 1 إلى طول س - 1` that reads `س[ي]` leaves out the last element: the warning R008; the range of Nahj includes both ends, and `لكل عنصر في س` is better): `عدد X`/`طول X`, `مجموع`, `متوسط`, `أكبر`, `أصغر`
 (of a list), `أول`, `آخر`, `عنصر N من X`, `مرتبة X`, `معكوسة X`, `يحتوي X على Y`,
 `طبّق F على X` (map), filter via relative clause, `اجمع X مع "، "` (join strings).
 Mutating (first place argument is written back): `أضف V إلى L`, `احذف N من L` (by position),
-`رتّب L`, `اعكس L`, `ضع V في D عند K` (dict set; on a list or buffer K is a 1-based position, negative counts from the end, out of range X005).
+`رتّب L`, `اعكس L`, `ضع V في D عند K` (dict set; on a list or buffer K is a 1-based position; 0, a negative position and a position past the end are X005).
 Dicts: `قيمة K من D` (X006 if missing), `مفاتيح D`, `قيم D`, `يحتوي D على K`.
 Strings: `قسّم S عند SEP` (split, replace, contains/`ضمن`, starts and ends match whole letters/grapheme clusters only; CR|LF can be split; exception: in split, replace, contains and ends (not starts) a search text starting with a combining mark matches anywhere. The Python translation still counts code points: follow-up), `أسطر S`, `نظّف S` (trim), `استبدل S من A إلى B`,
 `حروف S`, `يبدأ S مع X`, `ينتهي S مع X`,
@@ -189,7 +209,7 @@ Nothing here is a global name: the words appear with `استخدم بتات` / `
   `بت أ عند ن` (0 or 1), `عدد_البتات أ`. Like Python on unbounded integers (a negative number is infinite two's complement). A negative
   count or bit number is X002. **Bit numbers start at 0** (hardware convention): the one exception to counting from 1.
 - **`استخدم ذاكرة`**: `احجز 256 من "ط8"` makes a `مخزن`: fixed size, zeroed, elements stored at exactly their width. Read, write, length
-  and iteration are the list words (`عنصر`, `ضع`, `عدد`, `لكل`; from 1, a negative position from the end, X005 out of range); a value
+  and iteration are the list words (`عنصر`, `ضع`, `عدد`, `لكل`; from 1; 0, a negative position and a position past the end are X005); a value
   that does not fit is X027; `أضف` / `احذف` are type errors. A negative size or one beyond the address space is X002; a reservation that
   fails is X029. A buffer is a VALUE like a list (logical copy, written in place while it has one owner; `عدّل` writes the caller's).
   It prints like a list of its elements; two buffers are equal when width and elements are.
@@ -210,12 +230,12 @@ Nothing here is a global name: the words appear with `استخدم بتات` / `
   computer X030, unless `--محاكاة`: a fake register space that prints every access (`مسجّل 0x1234 ← 255 (ط32)`; a read gives the last
   write, else 0). `lang0 أردوينو ملف --حجم` builds with PlatformIO and prints its RAM and Flash lines, or says the tools are missing.
 
-```
+```نهج
 استخدم بتات
 استخدم ذاكرة
 ليكن م = احجز 4 من "ط8"
 ضع (لف 300 إلى "ط8") في م عند 1
-ضع (بت_أو 8 مع 1) في م عند (-1)
+ضع (بت_أو 8 مع 1) في م عند (عدد م)
 اطبع م
 اطبع أزح_يسار (عنصر 1 من م) مع 4
 حرّر م
@@ -231,7 +251,7 @@ variants `دائرة لها نق 2`, `نجاح 5`, `فشل "..."`, `لا شيء`
 ### Arabic name layer (everything in Arabic, no English)
 Data files `pylib/<python_module>.txt` (format: `pylib/README.md`) give Python libraries Arabic names; they are
 embedded in every build (`src/pylib.rs`, list generated by `build.rs`), so a new file needs no code change.
-```
+```نهج
 استخدم رياضيات
 استخدم إحصاء
 اطبع جذر 16 من رياضيات          -- explicit: «من M» selects library M even if a built-in has the same name
@@ -280,7 +300,7 @@ embedded in every build (`src/pylib.rs`, list generated by `build.rs`), so a new
   Lists and texts, small: `عدد X` / `طول X` of a parameter (a text, a list or a dictionary: only its length is modelled, so a text's
   length stays its number of grapheme clusters) or of a written text (counted at proof time the same way), and `عنصر N من X` of a
   parameter, which then is taken to be a list of integers (an assumption the report states); every read is an obligation that N is
-  inside (1..length, or -length..-1 from the end; X005 otherwise). A list may be passed where only the length is used. A written list of
+  inside (1..length; X005 otherwise: nothing is counted from the end). A list may be passed where only the length is used. A written list of
   integers (`قائمة 1 و 2`, `قائمة فارغة`) is a list value; two lists of integers compare with `يساوي` / `لا يساوي` (same elements in the
   same order); a parameter compared with a written list is a list of integers. `لكل س في ق` over a list of integers (a parameter it walks
   over is taken to be one, an assumption the report states) walks a snapshot of the list: a hidden position `0 <= k <= عدد ق` at the head,
@@ -316,3 +336,7 @@ embedded in every build (`src/pylib.rs`, list generated by `build.rs`), so a new
   `min(أ، ب - 1) <= س <= أ`, body `ب <= س <= أ`, exit `min(أ، ب - 1)`. `توقف` / `تابع` / writing to the loop variable stay «تعذّر التحقق».
 - A proved function comes with its assumptions: the program terminates, results stay within the X004 limit, loop bounds fit an i64, the parameters
   are integers or booleans (the type is inferred, so `ف(0.5)` is outside the proof), and the proof is not for Arduino (32-bit integers).
+
+## Fast path (`--سريع`, cargo feature `fast`, part of `tools`; never in the wasm)
+
+`lang0 --سريع ملف.nahj` (also `--fast`) infers the types of the program, emits Rust, compiles it with the user's own `rustc -O` and runs it; the output, the exit code and the diagnostics are the engine's (anything the fast path cannot do falls back to the engine, with one short note on stderr; `--اشرح` / `--explain` says why). Needs `rustc` on PATH. Details: `docs/المسار-السريع.md`.

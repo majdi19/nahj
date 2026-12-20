@@ -115,7 +115,35 @@ impl Gen {
             }
         }
         let rest: Vec<&Stmt> = stmts.iter().filter(|s| !is_decl(s) || is_fn(s)).collect();
+        // أسماء ما بعد كل جملة: عدّاد لكل اسم على الذيل كله، ننقص منه أسماء كل جملة عند بلوغها (بلا نسخ الذيل)
+        let track = !self.mutated.is_empty();
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        let mut per: Vec<Vec<String>> = Vec::new();
+        if track {
+            for s in &rest {
+                let mut names = vec![];
+                names_in_block(std::slice::from_ref(*s), &mut names);
+                let mut names: Vec<String> = names.iter().map(|n| canon(n)).collect();
+                names.sort();
+                names.dedup();
+                for n in &names {
+                    *counts.entry(n.clone()).or_insert(0) += 1;
+                }
+                per.push(names);
+            }
+        }
+        let mut later_set: HashSet<String> = counts.keys().cloned().collect();
         for (i, s) in rest.iter().enumerate() {
+            if track {
+                for n in &per[i] {
+                    if let Some(c) = counts.get_mut(n) {
+                        *c -= 1;
+                        if *c == 0 {
+                            later_set.remove(n);
+                        }
+                    }
+                }
+            }
             if let (true, StmtKind::Fn(d)) = (hoist, &s.kind) {
                 let param_py = self.fns[&d.name.name].param_py.clone();
                 if self.fn_captures(d, &param_py).is_empty() {
@@ -123,13 +151,13 @@ impl Gen {
                 }
             }
             let saved = self.later.take();
-            if !self.mutated.is_empty() {
-                let mut names = vec![];
-                let tail: Vec<Stmt> = rest[i + 1..].iter().map(|s| (*s).clone()).collect();
-                names_in_block(&tail, &mut names);
-                self.later = Some(names.iter().map(|n| canon(n)).collect());
+            if track {
+                self.later = Some(std::mem::take(&mut later_set));
             }
             self.gen_stmt(s);
+            if track {
+                later_set = self.later.take().unwrap_or_default();
+            }
             self.later = saved;
         }
     }
@@ -162,8 +190,14 @@ impl Gen {
 
     /// Nahj evaluates the right-hand side before it notices that the assignment is not allowed.
     fn eval_for_effects(&mut self, value: &Expr) {
-        if matches!(value.kind, ExprKind::Int(_) | ExprKind::BigInt(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Name(_)) {
+        if matches!(value.kind, ExprKind::Int(_) | ExprKind::BigInt(_) | ExprKind::Float(_) | ExprKind::Bool(_)) {
             return;
+        }
+        // a bare name is free of effects only when it is a variable; a function without parameters is called by its name
+        if let ExprKind::Name(id) = &value.kind {
+            if matches!(self.resolve(&id.name).0, Res::Var(_)) {
+                return;
+            }
         }
         let (s, _) = self.ex(value);
         self.emit(s);
@@ -294,7 +328,7 @@ impl Gen {
                     let val = self.stored(value, None);
                     self.emit(format!("{p} = {val}"));
                 }
-                None => self.err("T007", span, "هدف الإسناد هذا غير مدعوم عند التحويل إلى بايثون.", ""),
+                None => self.err("T007", span, "لا يمكن تحويل هذا الإسناد إلى بايثون.", "اجعل الإسناد على اسم متغير أو على حقل منه."),
             },
         }
     }
@@ -721,16 +755,17 @@ impl Gen {
         self.emit(format!("def {py}({}):{c}", head.join(", ")));
         self.ind += 1;
         let mark = self.out.len();
+        // القيم الافتراضية المحسوبة أولًا: شرط «يشترط» قد يقرأها
+        for (pp, e) in &defaults_after {
+            let v = self.exp(e, P_TERN);
+            self.emit(format!("if {pp} is None:"));
+            self.emit(format!("    {pp} = {v}"));
+        }
         if !self.opts.contest {
             for r in &d.requires {
                 let (s, _) = self.ex(r);
                 self.emit(format!("assert {s}"));
             }
-        }
-        for (pp, e) in &defaults_after {
-            let v = self.exp(e, P_TERN);
-            self.emit(format!("if {pp} is None:"));
-            self.emit(format!("    {pp} = {v}"));
         }
         for (i, (p, pp)) in d.params.iter().zip(param_py.iter()).enumerate() {
             if self.mutated.contains(&canon(&p.name.name)) && !(inout_first && i == 0) {
@@ -899,7 +934,7 @@ impl Gen {
                     return (format!("{cls}({})", subs.join(", ")), false);
                 }
                 let Some(v) = self.variant_lookup(path) else {
-                    self.err("T005", *span, format!("لم يُعثر على الحالة «{}».", path.last().unwrap().name), "");
+                    self.err("T005", *span, format!("لا يوجد في النوع اسم يطابق «{}».", path.last().unwrap().name), "اكتب اسمًا من الأسماء المعرّفة في تعريف النوع.");
                     return ("_".to_string(), false);
                 };
                 if args.len() == v.fields.len() {
@@ -914,12 +949,12 @@ impl Gen {
                             (format!("{}() as {py}", v.py), false)
                         }
                         _ => {
-                            self.err("T005", *span, "هذا النمط غير مدعوم عند التحويل إلى بايثون.", "");
+                            self.err("T005", *span, "هذا التركيب في برنامجك لا يمكن تحويله إلى بايثون.", "بسّط هذا الجزء أو اكتبه بتركيب آخر، وإن كان صحيحًا فأبلغ عن المشكلة.");
                             ("_".to_string(), false)
                         }
                     };
                 }
-                self.err("T005", *span, format!("عدد حقول النمط لا يطابق الحالة «{}».", v.name), "");
+                self.err("T005", *span, format!("عدد الأسماء المكتوبة بعد الحالة «{}» في النمط لا يطابق حقولها في تعريف النوع.", v.name), "اكتب اسم الحالة وحده، أو اكتب بعده أسماء بعدد حقولها.");
                 ("_".to_string(), false)
             }
         }

@@ -59,7 +59,7 @@ def strings(rng, variant):
         separator = literal(rng.choice(("أ", " ", "\n")))
         return program(f"اطبع (قسّم {word} عند {separator})", f"اطبع (({word} + \"نهج\") * {rng.randrange(4)})")
     if parts:
-        return program(f"ليكن عبارة = {word}", "اطبع (أول عبارة) و (عنصر (-1) من عبارة)")
+        return program(f"ليكن عبارة = {word}", "اطبع (أول عبارة) و (عنصر (عدد عبارة) من عبارة)")
     return program('اطبع عنصر 1 من ""', runtime_error="X005")
 
 
@@ -73,8 +73,8 @@ def lists(rng, variant):
     start = f"ليكن مجموعة = {list_literal(items)}"
     mode = variant % 4
     if mode == 0:
-        return program(start, f"أضف {a} إلى مجموعة", f"ضع {a + 1} في مجموعة عند (-1)",
-                       "اطبع (عنصر (-1) من مجموعة) و (مجموع مجموعة) و عدد مجموعة")
+        return program(start, f"أضف {a} إلى مجموعة", f"ضع {a + 1} في مجموعة عند (عدد مجموعة)",
+                       "اطبع (عنصر (عدد مجموعة) من مجموعة) و (مجموع مجموعة) و عدد مجموعة")
     if mode == 1:
         return program(start, "ليكن نسخة = قائمة مجموعة و (قائمة فارغة)", f"أضف {a} إلى مجموعة",
                        "اطبع نسخة و مجموعة")

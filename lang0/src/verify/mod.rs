@@ -184,8 +184,8 @@ fn broken(vc: &Vc) -> String {
         VcKind::CallPre => format!("ينكسر شرط الدالة «{}»: «{}» عند استدعائها", vc.callee.as_deref().unwrap_or("؟"), vc.text),
         VcKind::InvEntry => format!("ينكسر ثابت الحلقة «{}» قبل أول دورة", vc.text),
         VcKind::InvKeep => format!("ينكسر ثابت الحلقة «{}» بعد دورة من الحلقة", vc.text),
-        VcKind::MeasureNonNeg => format!("مقياس الإنقاص «{}» ينخفض دون الصفر", vc.text),
-        VcKind::MeasureDrop => format!("مقياس الإنقاص «{}» لا ينقص في إحدى دورات الحلقة", vc.text),
+        VcKind::MeasureNonNeg => format!("العدد الذي كتبته بعد «{}» «{}» قد يصير أصغر من صفر.", w!(ctx.decreases), vc.text),
+        VcKind::MeasureDrop => format!("العدد الذي كتبته بعد «{}» «{}» لا يصغر في إحدى دورات الحلقة، فقد لا تنتهي الحلقة.", w!(ctx.decreases), vc.text),
         VcKind::DivZero => format!("تحدث قسمة على صفر في «{}»", vc.text),
         VcKind::Index => format!("تحدث قراءة خارج القائمة في «{}»", vc.text),
     }
@@ -260,7 +260,7 @@ fn law_head(f: &FnResult) -> String {
 fn render_law(f: &FnResult, sm: &SourceMap, out: &mut String) -> bool {
     let head = law_head(f);
     if let Some((sp, msg)) = &f.unsupported {
-        out.push_str(&format!("؟ تعذّر التحقق من {head}: {msg}\n{}\n", where_line(sm, *sp)));
+        out.push_str(&format!("؟ تعذّر التحقق من {head}: غير مدعوم. السبب: {msg}\n{}\n", where_line(sm, *sp)));
         return false;
     }
     if let (true, Some(dep)) = (f.own_ok(), &f.dep_failed) {
@@ -268,7 +268,7 @@ fn render_law(f: &FnResult, sm: &SourceMap, out: &mut String) -> bool {
         return false;
     }
     if f.vacuous {
-        out.push_str(&format!("✗ {head}: الشروط متناقضة (لا توجد قيم تحققها جميعًا)، فالبرهان فارغ\n{}\n", where_line(sm, f.span)));
+        out.push_str(&format!("✗ {head}: الشروط تناقض بعضها، فلا توجد قيم تحققها كلها معًا، ولذلك لا معنى للبرهان.\n{}\n", where_line(sm, f.span)));
         return false;
     }
     let failed: Vec<&VcResult> = f.results.iter().filter(|r| r.verdict != Verdict::Valid).collect();
@@ -289,8 +289,8 @@ fn render_law(f: &FnResult, sm: &SourceMap, out: &mut String) -> bool {
                     out.push_str(&format!("    قيمة «{lt}» = {lv}، وقيمة «{rt}» = {rv}\n"));
                 }
             }
-            Verdict::Unknown(_) => out.push_str(&format!("؟ {head}: تعذّر حسم {} (انتهت مهلة المُتحقق أو تجاوزت المسألة قدرته)\n", claim(&r.vc))),
-            Verdict::Error(e) => out.push_str(&format!("؟ {head}: خطأ بالمُحقق عند {}: {e}\n", claim(&r.vc))),
+            Verdict::Unknown(_) => out.push_str(&format!("؟ {head}: لم نستطع حسم {}، فقد انتهى الوقت أو كانت المسألة صعبة جدًا.\n", claim(&r.vc))),
+            Verdict::Error(e) => out.push_str(&format!("؟ {head}: تعذّر على المُحقق فحص {} بسبب مشكلة داخلية: {e}\n", claim(&r.vc))),
             Verdict::Valid => unreachable!(),
         }
         out.push_str(&where_line(sm, r.vc.at));
@@ -334,7 +334,7 @@ pub fn render(report: &Report, sm: &SourceMap) -> String {
         if f.vacuous {
             bad += 1;
             out.push_str(&format!(
-                "✗ الدالة {}: الشروط متناقضة (لا توجد قيم تحققها جميعًا)، فالبرهان فارغ\n{}\n",
+                "✗ الدالة {}: الشروط تناقض بعضها، فلا توجد قيم تحققها كلها معًا، ولذلك لا معنى للبرهان.\n{}\n",
                 f.name,
                 where_line(sm, f.span)
             ));
@@ -361,8 +361,8 @@ pub fn render(report: &Report, sm: &SourceMap) -> String {
             let what = claim(&r.vc);
             match &r.verdict {
                 Verdict::Invalid(cex) => out.push_str(&format!("✗ الدالة {}: {}{}\n", f.name, broken(&r.vc), cex_text(cex))),
-                Verdict::Unknown(_) => out.push_str(&format!("؟ الدالة {}: تعذّر حسم {what} (انتهت مهلة المُتحقق أو تجاوزت المسألة قدرته)\n", f.name)),
-                Verdict::Error(e) => out.push_str(&format!("؟ الدالة {}: خطأ بالمُحقق عند {what}: {e}\n", f.name)),
+                Verdict::Unknown(_) => out.push_str(&format!("؟ الدالة {}: لم نستطع حسم {what}، فقد انتهى الوقت أو كانت المسألة صعبة جدًا.\n", f.name)),
+                Verdict::Error(e) => out.push_str(&format!("؟ الدالة {}: تعذّر على المُحقق فحص {what} بسبب مشكلة داخلية: {e}\n", f.name)),
                 Verdict::Valid => unreachable!(),
             }
             out.push_str(&where_line(sm, r.vc.at));

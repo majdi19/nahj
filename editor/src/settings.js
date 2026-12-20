@@ -9,7 +9,7 @@ export const SETTING_DEFS = [
   { key: 'font', type: 'enum', default: 'plex', label: 'خط الكتابة العربي', group: 'look', dataset: 'font', options: [opt('plex', 'بلكس'), opt('naskh', 'نسخ'), opt('kufi', 'كوفي')] },
   { key: 'latin', type: 'enum', default: 'cascadia', label: 'خط الحروف اللاتينية والأرقام', group: 'look', dataset: 'latin', options: [opt('cascadia', 'كاسكاديا (آلة كاتبة)'), opt('plex', 'بلكس (كالعربي)')] },
   { key: 'fs', type: 'int', default: 18, min: 14, max: 26, label: 'حجم الخط', group: 'look', css: ['--fs', 'px'] },
-  { key: 'lh', type: 'float', default: 1.9, min: 1.7, max: 2.3, step: 0.1, label: 'تباعد السطور', group: 'look', css: ['--lh', ''] },
+  { key: 'lh', type: 'float', default: 1.7, min: 1.7, max: 2.3, step: 0.1, label: 'تباعد السطور', group: 'look', css: ['--lh', ''] },
   { key: 'colours', type: 'enum', default: 'b', label: 'ألوان الكود', group: 'look', dataset: 'colours', options: [opt('a', 'هادئة'), opt('b', 'أوضح')] },
   { key: 'lines', type: 'enum', default: 'rtl', label: 'اتجاه الأسطر', group: 'look', dataset: 'lines', options: [opt('rtl', 'كل الأسطر من اليمين'), opt('each', 'اتجاه مستقل لكل سطر')] },
   { key: 'mirror', type: 'bool', default: true, label: 'اعكس شكل القسمة في الأسطر العربية', group: 'look', dataset: 'mirror' },
@@ -21,7 +21,7 @@ export const SETTING_DEFS = [
   { key: 'splitBottom', type: 'int', default: 72, min: 25, max: 85, label: 'ارتفاع المحرر (٪) والناتج تحته', group: 'layout', css: ['--split-bottom', ''], hidden: true },
   { key: 'repl', type: 'bool', default: false, label: 'الطرفية: سطر «جرّب سطرًا» تحت الناتج', group: 'parts', dataset: 'repl' },
   { key: 'suggest', type: 'bool', default: true, label: 'اقتراح الكلمات أثناء الكتابة', group: 'parts', dataset: 'suggest' },
-  { key: 'uiSymbols', type: 'bool', default: true, label: 'شريط الرموز', group: 'parts', dataset: 'uiSymbols' },
+  { key: 'uiSymbols', type: 'enum', default: 'auto', label: 'شريط الرموز', group: 'parts', dataset: 'uiSymbols', options: [opt('auto', 'تلقائي (للمس والشاشات الضيقة)'), opt('on', 'ظاهر دائمًا'), opt('off', 'مخفي')] },
   { key: 'uiStatus', type: 'bool', default: true, label: 'سطر رقم السطر والعمود', group: 'parts', dataset: 'uiStatus' },
 ];
 export const GROUPS = { look: 'المظهر', layout: 'التخطيط', parts: 'الأجزاء الظاهرة' };
@@ -77,7 +77,10 @@ export function initSettings({ store, params, root, onChange, table }) {
   // أزرار الأوضاع (مولّدة من الجدول): قائمة «المظهر» السريعة
   const themeBox = $('look-themes');
   for (const o of table.get('theme').options) {
-    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: o.label });
+    // اسم قصير بسطر واحد للزر («تباين عالٍ (داكن)» ← «تباين داكن»)، والاسم الكامل بالتلميح وللقارئ
+    const short = o.label.replace(/^تباين عالٍ \((.+)\)$/, 'تباين $1');
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: short, title: o.label });
+    b.setAttribute('aria-label', o.label);
     b.dataset.theme = o.value; b.setAttribute('role', 'menuitemradio');
     b.onclick = () => set({ theme: o.value });
     themeBox.append(b);

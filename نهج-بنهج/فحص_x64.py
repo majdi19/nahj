@@ -38,18 +38,46 @@ def compile_file(path, exe):
     return rc == 0, message
 
 
+def diagnostic(err):
+    """(رأس الخطأ «خطأ [رمز]: نص»، المكان «السطر ن، العمود م»): شرح الخطأ واسم الملف وما بعدهما خارج المقارنة."""
+    lines = [l.strip() for l in err.decode("utf-8", "replace").replace("\r", "").split("\n")]
+    head = next((l for l in lines if l.startswith("خطأ")), "")
+    where = next((l[l.index("السطر"):] for l in lines if "←" in l and "السطر" in l), "")
+    note = next((l for l in lines if l.startswith("شرح:")), "")
+    return head, where, note
+
+
+def strict_stderr(path):
+    """مقارنة تشخيص stderr (الرمز والنص والمكان والشرح): لبرامج «قياس_x64» من 106 وطالع (دفعة مطابقة الأخطاء).
+    البرامج الأقدم فيها فروق معروفة بنص الشرح أو العمود، فبتنقارن بالـstdout والرمز بس إلا لو NAHJ_STDERR_ALL=1."""
+    if os.environ.get("NAHJ_STDERR_ALL"):
+        return True
+    digits = os.path.basename(path).split("-")[0]
+    return digits.isdigit() and int(digits) >= 106
+
+
 def check(path, number):
-    """(الحالة، تفصيل): مطابق / مختلف / مرفوض"""
+    """(الحالة، تفصيل): مطابق / مختلف / مرفوض. يُقارَن stdout ورمز الخروج، وتشخيص الخطأ (الرمز والنص والمكان) من stderr."""
     exe = os.path.join(OUT, "p%02d-%s.exe" % (number, os.path.splitext(os.path.basename(path))[0]))
     ok, message = compile_file(path, exe)
+    want_rc, want_out, want_err = run([driver.ENGINE, path])
     if not ok:
-        return "مرفوض", message.strip().split("\n")[0]
-    want_rc, want_out, _ = run([driver.ENGINE, path])
+        first = message.strip().split("\n")[0]
+        if first.startswith("خطأ") and want_rc != 0 and not want_out and strict_stderr(path):
+            # خطأ ترجمة بتشخيص كامل (مش «رفض»): لازم يطابق خطأ المحرك رمزًا ونصًا ومكانًا
+            # (أخطاء الترجمة ما عندها «هل تقصد» بعد، فالشرح خارج المقارنة هنا)
+            got, want = diagnostic(message.encode("utf-8"))[:2], diagnostic(want_err)[:2]
+            if got == want:
+                return "مطابق", ""
+            return "مختلف", "تشخيص الترجمة %r مقابل %r" % (got, want)
+        return "مرفوض", first
     try:
         rc, out, err = run([exe])
     except subprocess.TimeoutExpired:
         return "مختلف", "مهلة"
     if (rc, out) == (want_rc, want_out):
+        if want_rc != 0 and strict_stderr(path) and diagnostic(err) != diagnostic(want_err):
+            return "مختلف", "تشخيص stderr %r مقابل %r" % (diagnostic(err), diagnostic(want_err))
         return "مطابق", ""
     first = next((i for i, (a, b) in enumerate(zip(out, want_out)) if a != b), min(len(out), len(want_out)))
     return "مختلف", "رمز %d مقابل %d، أول فرق بالبايت %d: %r مقابل %r | %s" % (

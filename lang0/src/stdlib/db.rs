@@ -114,9 +114,9 @@ mod native {
 
     fn io_note(e: &std::io::Error) -> &'static str {
         match e.kind() {
-            std::io::ErrorKind::PermissionDenied => "ما عندي صلاحية",
-            std::io::ErrorKind::NotFound => "المجلد مش موجود",
-            _ => "ما قدرت",
+            std::io::ErrorKind::PermissionDenied => "لا تملك صلاحية الوصول إلى هذا الملف",
+            std::io::ErrorKind::NotFound => "المجلد غير موجود. أنشئ المجلد أو صحّح مساره",
+            _ => "حدث خطأ في نظام الملفات",
         }
     }
 
@@ -124,18 +124,18 @@ mod native {
         let meta = match std::fs::metadata(path) {
             Ok(m) => m,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Root { values: Dict::default(), tables: Dict::default() }),
-            Err(e) => return Err(format!("{} أقرأ القاعدة «{shown}»", io_note(&e))),
+            Err(e) => return Err(format!("تعذّرت قراءة القاعدة «{shown}»: {}", io_note(&e))),
         };
         if meta.len() > LIMIT {
             return Err(format!("القاعدة «{shown}» أكبر من المسموح ({} م.ب)", LIMIT >> 20));
         }
-        let bytes = std::fs::read(path).map_err(|e| format!("{} أقرأ القاعدة «{shown}»", io_note(&e)))?;
-        let text = String::from_utf8(bytes).map_err(|_| format!("«{shown}» مش قاعدة نهج (مش نص UTF-8)"))?;
+        let bytes = std::fs::read(path).map_err(|e| format!("تعذّرت قراءة القاعدة «{shown}»: {}", io_note(&e)))?;
+        let text = String::from_utf8(bytes).map_err(|_| format!("الملف «{shown}» ليس قاعدة بيانات نهج، لأن محتواه ليس نصًا مكتوبًا بشكل صحيح. اختر ملف قاعدة أنشأه نهج، أو أنشئ قاعدة جديدة."))?;
         let text = text.strip_prefix('\u{FEFF}').unwrap_or(&text);
         if text.trim().is_empty() {
             return Ok(Root { values: Dict::default(), tables: Dict::default() });
         }
-        let bad = || format!("«{shown}» مش قاعدة نهج صالحة (التركيب: {{\"{K_VALUES}\": {{...}}, \"{K_TABLES}\": {{...}}}})");
+        let bad = || format!("«{shown}» ليست قاعدة بيانات صالحة في نهج. اكتب قاموسًا فيه مفتاحان هما «{K_VALUES}» و«{K_TABLES}».");
         let Value::Dict(top) = nlib::from_json(it.make_none(), text)? else { return Err(bad()) };
         let part = |k: &str| match top.get(&key(k)) {
             None => Ok(Dict::default()),
@@ -164,7 +164,7 @@ mod native {
         let r = written.and_then(|()| std::fs::rename(&tmp, path));
         if let Err(e) = r {
             let _ = std::fs::remove_file(&tmp);
-            return Err(format!("{} أكتب القاعدة «{shown}»", io_note(&e)));
+            return Err(format!("تعذّرت كتابة القاعدة «{shown}»: {}", io_note(&e)));
         }
         Ok(())
     }
@@ -183,7 +183,7 @@ mod native {
         match v {
             None => Ok(None),
             Some(Value::Dict(d)) => Ok(Some(&**d)),
-            Some(other) => Err(bad_arg(fname, span, other, "قاموس شروط (حقل هو قيمة)")),
+            Some(other) => Err(bad_arg(fname, span, other, "قاموس شروط")),
         }
     }
 
@@ -194,13 +194,15 @@ mod native {
             Op::Get | Op::Delete => a.prep(wn!(kw.from)).unwrap_or(&Value::Unit),
             _ => a.prep(wn!(kw.in)).unwrap_or(&Value::Unit),
         };
-        let shown = arg_text(fname, handle, "مسار قاعدة (نص)", span)?.to_string();
+        let shown = arg_text(fname, handle, "نص هو مسار قاعدة البيانات", span)?.to_string();
         if shown.contains('\0') {
-            return Err(it.x020(span, &format!("المسار اللي عطيته لـ«{fname}» مش صالح.")).into());
+            return Err(it.x020(span, &format!("المسار الذي أعطيته لـ«{fname}» غير صالح. تأكد من كتابة المسار نصًا صحيحًا يشير إلى ملف أو مجلد موجود.")).into());
         }
         let path: PathBuf = it.main_dir.join(&shown);
         // the other arguments, checked before the file is touched (a wrong kind of value is an error of the program, not a «فشل»)
         let text_key = |v: &Value| arg_text(fname, v, w!(type.text), span).map(str::to_string);
+        // حد الذاكرة يُفحص بحجم الملف قبل قراءته كاملًا (مثل بقية قراءات الملفات)
+        mem::reserve(std::fs::metadata(&path).map_or(0, |m| m.len().min(LIMIT) as usize), span)?;
         let outcome: Result<Value, String> = (|| -> R<Result<Value, String>> {
             match op {
                 Op::Open => {
@@ -243,7 +245,7 @@ mod native {
                 }
                 Op::Keys => Ok(load(it, &path, &shown).map(|root| Value::list(root.values.keys().map(Key::to_value).collect()))),
                 Op::Insert => {
-                    let table = arg_text(fname, a.prep(wn!(kw.to)).unwrap_or(&Value::Unit), "اسم جدول (نص)", span)?.to_string();
+                    let table = arg_text(fname, a.prep(wn!(kw.to)).unwrap_or(&Value::Unit), "اسم جدول مكتوب نصًا بين علامتي اقتباس", span)?.to_string();
                     let Value::Dict(rec) = &a.pos[0] else { return Err(bad_arg(fname, span, &a.pos[0], "سجل (قاموس)")) };
                     if let Err(m) = storable(&a.pos[0]) {
                         return Ok(Err(m));
@@ -262,7 +264,7 @@ mod native {
                     }))
                 }
                 Op::Query | Op::RemoveRows => {
-                    let table = arg_text(fname, &a.pos[0], "اسم جدول (نص)", span)?.to_string();
+                    let table = arg_text(fname, &a.pos[0], "اسم جدول مكتوب نصًا بين علامتي اقتباس", span)?.to_string();
                     let cond = conditions(fname, a.prep(wn!(kw.with)), span)?;
                     let remove = matches!(op, Op::RemoveRows);
                     Ok(load(it, &path, &shown).and_then(|mut root| {

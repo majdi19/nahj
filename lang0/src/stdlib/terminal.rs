@@ -80,7 +80,7 @@ mod host {
     }
     #[cfg(not(windows))]
     pub fn key() -> Result<String, String> {
-        Err("قراءة المفاتيح في هذه النسخة متاحة على ويندوز فقط".to_string())
+        Err(concat!("قراءة المفاتيح لا تعمل إلا على ويندوز في هذه النسخة. شغّل البرنامج على ويندوز، أو استخدم «", w!(fn.ask), "» لقراءة سطر كامل.").to_string())
     }
 
     #[cfg(windows)]
@@ -257,7 +257,7 @@ fn f_move(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
     let row = int_arg(it, MOVE, span, a.pos.first())?;
     let col = int_arg(it, MOVE, span, a.prep(wn!(kw.with)))?;
     if row < 1 || col < 1 {
-        return fail(it, MOVE, span, "يبدأ الصف والعمود من 1");
+        return fail(it, MOVE, span, "رقم الصف أو العمود غير صحيح، فالعد يبدأ من 1. اكتب رقمًا يبدأ من 1 للصف وللعمود.");
     }
     emit(it, &format!("\x1b[{row};{col}H"))
 }
@@ -319,7 +319,7 @@ fn f_sleep(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
     start(it, SLEEP, span)?;
     let ms = int_arg(it, SLEEP, span, a.pos.first())?;
     if !(0..=2_147_483_647).contains(&ms) {
-        return fail(it, SLEEP, span, "المدة بالملي ثانية: من 0 إلى 2147483647");
+        return fail(it, SLEEP, span, "المدة التي كتبتها غير صحيحة، والمسموح من 0 إلى 2147483647 ملي ثانية. اكتب مدة ضمن هذا المدى.");
     }
     let _ = it.io.out.flush();
     #[cfg(not(target_arch = "wasm32"))]
@@ -344,7 +344,7 @@ fn f_bidi(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
     sig(BIDI, &a, (1, 1), &[], span)?;
     start(it, BIDI, span)?;
     let Some(Value::Bool(on)) = a.pos.first() else {
-        return fail(it, BIDI, span, "القيمة صح أو خطأ");
+        return fail(it, BIDI, span, &format!("تحتاج «{BIDI}» القيمة صح أو خطأ."));
     };
     // what is waiting was written with the old setting
     let _ = it.io.out.flush();

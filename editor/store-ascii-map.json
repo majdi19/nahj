@@ -1,0 +1,65 @@
+{
+  "_ملاحظة": "خريطة الأسماء لحزمة MSIX فقط: المتجر يطلب أن تكون كل أسماء الملفات والمجلدات داخل الحزمة ASCII. مثبّت setup.exe وملف zip يبقيان بالأسماء العربية. لا تضف اسمًا عربيًا جديدًا للتوزيع قبل إضافته هنا، وإلا يتوقف store-msix.ps1.",
+  "docs": {
+    "ابدأ-هنا.md": "start-here.md",
+    "دليل-البداية.pdf": "starter-guide.pdf",
+    "سياسة-الاسم-والشعار.md": "name-and-logo-policy.md"
+  },
+  "skip": ["التثبيت.md"],
+  "mainExe": { "from": "مِداد.exe", "to": "Midad.exe" },
+  "examples": {
+    "01-مرحبا": "01-hello",
+    "02-فاتورة": "02-invoice",
+    "03-قائمة-قراءة": "03-reading-list",
+    "04-سعر-التوصيل": "04-delivery-price",
+    "05-احزر-الرقم": "05-guess-the-number",
+    "06-كرة": "06-ball"
+  },
+  "reference": {
+    "أخطاء": "errors",
+    "أردوينو": "arduino",
+    "أرقام": "numbers",
+    "أنواع": "types",
+    "إنترنت": "internet",
+    "النحو": "syntax",
+    "براهين": "proofs",
+    "تجزئة": "hashing",
+    "جيسون": "json",
+    "خادم": "server",
+    "دليل-نافذة": "window-guide",
+    "ذاكرة": "memory",
+    "طرفية": "terminal",
+    "قاعدة_بيانات": "database",
+    "قوائم": "lists",
+    "قواميس": "dicts",
+    "كلمات": "words",
+    "ملفات": "files",
+    "نصوص": "strings",
+    "وقت": "time"
+  },
+  "packs": {
+    "تجميع": "aggregate",
+    "تحليل_بيانات": "data_analysis",
+    "ترتيب": "sorting",
+    "تنسيق": "formatting",
+    "توافيق": "combinatorics",
+    "جبر_خطي": "linear_algebra",
+    "طوابير": "queues",
+    "عربية": "arabic",
+    "فواصل": "csv",
+    "كسور_دقيقة": "exact_fractions",
+    "لوحة": "canvas",
+    "مؤقت": "timer",
+    "مجموعات": "sets",
+    "مطابقة": "regex",
+    "نصوص": "text",
+    "هجري": "hijri",
+    "وحدات": "units"
+  },
+  "packFiles": {
+    "بيان.txt": "about.txt",
+    "مثال.nahj": "example.nahj",
+    "مثال.out": "example.out"
+  },
+  "packIndex": { "from": "فهرس.txt", "to": "index.txt" }
+}

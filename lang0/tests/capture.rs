@@ -1,5 +1,6 @@
-//! Capture and shadowing, against an INDEPENDENT oracle (`قرارات/التقاط-الأسماء.md`): random programs with `ليكن` that shadows in blocks,
-//! functions and loops, whose expected output is computed by the small evaluator below. Comparing the engines with each other is not
+//! Capture and shadowing, against an INDEPENDENT oracle (`قرارات/التقاط-الأسماء.md`): random programs with `ليكن` that shadows in functions,
+//! and that assigns where an enclosing block of the same function declared the name (`قرارات/13-ليكن-داخل-كتلة-يسند.md`), whose expected
+//! output is computed by the small evaluator below. Comparing the engines with each other is not
 //! enough: the VM falls back to the interpreter for what it does not compile, so both had the same wrong result.
 //!
 //! Engines: interpreter, VM, wasm (node + `web/lang0.wasm`), the Python output.
@@ -128,12 +129,10 @@ impl Gen {
     fn any_int(&mut self) -> String {
         INTS[self.r.below(INTS.len())].to_string()
     }
-    /// the name of a new local function: sometimes one that shadows a visible function
+    /// the name of a new local function. Always a fresh one: `ليكن f = ...` of a function an enclosing block declared is an
+    /// assignment now, and a function value in a variable is read live by the lambdas that mention it (not by value, as an
+    /// integer is), so the oracle below, which captures by value, would not hold
     fn fn_name(&mut self) -> String {
-        let v = self.visible(K::Fn);
-        if self.scopes.len() > 1 && !v.is_empty() && self.r.below(2) == 0 {
-            return self.r.pick(&v);
-        }
         self.fresh("ف")
     }
     fn add(&mut self, n: &str, k: K, assignable: bool) {
@@ -155,7 +154,13 @@ impl Gen {
         let inner = self.scopes.len() > 1;
         match self.r.below(if d == 0 { 10 } else { 15 }) {
             0 | 1 if inner => {
-                let (n, e) = (self.any_int(), self.e());
+                let (mut n, e) = (self.any_int(), self.e());
+                // a name an enclosing block of this function declared is assigned, so it must stay of the same sort
+                if let Some((k, _, i)) = self.find(&n) {
+                    if i >= self.base && i + 1 < self.scopes.len() && k != K::Int {
+                        n = self.fresh("م");
+                    }
+                }
                 self.add(&n, K::Int, true);
                 S::Let(n, e)
             }
@@ -325,6 +330,8 @@ struct Or<'a> {
     makers: &'a [Maker],
     globals: HashMap<String, V>,
     out: String,
+    /// running the main program (whose top level is `globals`) and not a function
+    in_main: bool,
 }
 /// the local scopes of the running function (the main program has none of its own at its top level)
 type Scopes = Vec<HashMap<String, V>>;
@@ -382,11 +389,32 @@ impl Or<'_> {
                 let ms = self.makers;
                 let m = &ms[i];
                 let mut sc = vec![HashMap::from([(m.param.clone(), V::Int(a))])];
+                let main = std::mem::replace(&mut self.in_main, false);
                 self.run(&mut sc, &m.body);
+                self.in_main = main;
                 V::Fun(Rc::new((m.q.clone(), Body::Value(m.ret.clone()), self.snap(&sc, true), false)))
             }
             V::Int(_) => panic!("oracle: not a function"),
         }
+    }
+    /// `ليكن n = v`: assigns when an enclosing block of the same function (the main program's top level included) has `n`;
+    /// declares in the block otherwise (the same block declaring it again keeps the old reading)
+    fn bind(&mut self, sc: &mut Scopes, n: &str, v: V) {
+        if let Some((last, outer)) = sc.split_last_mut() {
+            if !last.contains_key(n) {
+                if let Some(x) = outer.iter_mut().rev().find_map(|m| m.get_mut(n)) {
+                    *x = v;
+                    return;
+                }
+                if self.in_main {
+                    if let Some(x) = self.globals.get_mut(n) {
+                        *x = v;
+                        return;
+                    }
+                }
+            }
+        }
+        self.set_new(sc, n, v);
     }
     fn set_new(&mut self, sc: &mut Scopes, n: &str, v: V) {
         match sc.last_mut() {
@@ -404,7 +432,7 @@ impl Or<'_> {
             match s {
                 S::Let(n, e) => {
                     let v = self.small(sc, e);
-                    self.set_new(sc, n, V::Int(v));
+                    self.bind(sc, n, V::Int(v));
                 }
                 S::Assign(n, e) => {
                     let v = V::Int(self.small(sc, e));
@@ -419,16 +447,16 @@ impl Or<'_> {
                 }
                 S::Lam(f, p, b) => {
                     let v = V::Fun(Rc::new((p.clone(), Body::Value(b.clone()), self.snap(sc, true), false)));
-                    self.set_new(sc, f, v);
+                    self.bind(sc, f, v);
                 }
                 S::Lam2(f, p, q, b) => {
                     let v = V::Fun(Rc::new((p.clone(), Body::Gives(q.clone(), b.clone()), self.snap(sc, true), false)));
-                    self.set_new(sc, f, v);
+                    self.bind(sc, f, v);
                 }
                 S::LetCall(g, f, e) => {
                     let (a, f) = (self.int(sc, e), self.get(sc, f));
                     let v = self.call(f, a);
-                    self.set_new(sc, g, v);
+                    self.bind(sc, g, v);
                 }
                 S::Def(f, p, b) => {
                     let v = V::Fun(Rc::new((p.clone(), Body::Value(b.clone()), self.snap(sc, false), true)));
@@ -486,7 +514,7 @@ fn random_programs_match_the_oracle_on_every_engine() {
         g.n = 0;
         let (makers, main) = g.program();
         let src = text(&makers, &main);
-        let mut o = Or { makers: &makers, globals: HashMap::new(), out: String::new() };
+        let mut o = Or { makers: &makers, globals: HashMap::new(), out: String::new(), in_main: true };
         for (k, v) in INTS.iter().enumerate() {
             o.globals.insert(v.to_string(), V::Int(k as i128 + 2));
         }

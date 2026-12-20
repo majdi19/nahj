@@ -48,6 +48,49 @@ pub fn format_with(src: &str, style: Style) -> Result<String, Vec<Diagnostic>> {
     }
 }
 
+/// `نسّق --ترقية`: for a program written for 0.1, the parentheses that keep its meaning under the binding rule of 0.2
+/// (`parser/upgrade.rs`). Nothing else changes (not even the layout or the line ends), and the program stays the same one
+/// (F001 otherwise).
+pub fn upgrade(src: &str) -> Result<String, Vec<Diagnostic>> {
+    let body = src.strip_prefix('\u{FEFF}').unwrap_or(src);
+    let bom = &src[..src.len() - body.len()];
+    let (old, mut changes) = parser::old_parse(body, FID)?;
+    if changes.is_empty() {
+        // nothing to add; an error of the file (an example that shows one) is reported as it is
+        parser::parse(body, FID)?;
+        return Ok(src.to_string());
+    }
+    let mut text = body.to_string();
+    for _ in 0..8 {
+        if changes.is_empty() {
+            // the program of 0.1 still, and one that 0.2 reads
+            return match (parser::old_parse(&text, FID), parser::parse(&text, FID)) {
+                (Ok((p2, _)), Ok(_)) if crate::span::ignoring_spans(|| p2 == old) => Ok(format!("{bom}{text}")),
+                _ => break,
+            };
+        }
+        // an opening bracket per start and a closing one per end; at one place the closing ones come first
+        let mut marks: Vec<(usize, bool)> = changes.iter().flat_map(|c| [(c.start as usize, true), (c.end as usize, false)]).collect();
+        crate::small_sort::sort_small(&mut marks, |a, b| a.cmp(b));
+        let mut next = String::with_capacity(text.len() + marks.len());
+        let mut done = 0;
+        for (at, open) in marks {
+            next.push_str(&text[done..at]);
+            next.push(if open { '(' } else { ')' });
+            done = at;
+        }
+        next.push_str(&text[done..]);
+        text = next;
+        changes = parser::old_parse(&text, FID)?.1;
+    }
+    Err(refused())
+}
+
+fn refused() -> Vec<Diagnostic> {
+    vec![Diagnostic::error("F001", Span::new(FID, 0, 0), "لم يُنسَّق الملف لأن التنسيق كان سيغيّر معنى برنامجك، فبقي كما هو.")
+        .with_help("هذا ليس خطأ في برنامجك. أبلغ المطوّرين وأرسل لهم الملف.")]
+}
+
 /// The symbol of a comparison (the short form) and its words (the prose form).
 fn cmp_symbol(op: BinOp) -> &'static str {
     match op {
@@ -483,8 +526,7 @@ fn format_inner(src: &str, style: Style, risky: bool) -> Result<String, Vec<Diag
     // 3. safety: same program
     match parser::parse_for_format(&text, FID).map(|x| x.0) {
         Ok(p2) if crate::span::ignoring_spans(|| p2 == prog) => Ok(text),
-        _ => Err(vec![Diagnostic::error("F001", Span::new(FID, 0, 0), "تعذّر تنسيق هذا الملف بأمان، فبقي كما هو.")
-            .with_help("توقّف التنسيق لأن معنى البرنامج كان سيتغيّر. أرسل الملف إلى المطوّرين مثالًا.")]),
+        _ => Err(refused()),
     }
 }
 
@@ -699,6 +741,81 @@ mod tests {
         let src = "اذا س اكثر من 3\n  اطبع \"أ\"\nوالا اذا س ليس اقل من 0\n  اطبع 1\n";
         let once = f(src);
         assert_eq!(f(&once), once);
+    }
+
+    #[test]
+    fn upgrade_adds_only_the_brackets_the_new_rule_needs() {
+        let up = |s: &str| upgrade(s).unwrap_or_else(|e| panic!("{s:?}: {}", e[0].message));
+        // the value of a preposition stops before arithmetic in 0.2
+        assert_eq!(up("قل ف س مع ص + 1\n"), "قل ف س مع (ص + 1)\n");
+        assert_eq!(up("قل ف 1 مع ص * 2 + 1 إلى -س^2\r\n"), "قل ف 1 مع (ص * 2 + 1) إلى (-س^2)\r\n");
+        assert_eq!(up("\u{FEFF}قل ف 1 مع (أ) + (ب)  -- ملاحظة\n"), "\u{FEFF}قل ف 1 مع ((أ) + (ب))  -- ملاحظة\n");
+        // an inner application takes its own preposition in 0.2: the old meaning keeps it outside
+        assert_eq!(up("عرّف ف أ من ب = 0\n    أرجع أ\nقل ف قيمة \"أ\" من د\n"), "عرّف ف أ من ب = 0\n    أرجع أ\nقل ف (قيمة \"أ\") من د\n");
+        // 0.1 could not run these (the outer head takes no such preposition): they are lines of 0.2 only
+        for new in ["قل طول قيمة \"أ\" من د\n", "قل طول قيمة 1 من د\n", "قل قيمة \"ب\" من قيمة \"أ\" من د\n"] {
+            assert_eq!(up(new), new);
+        }
+        assert_eq!(up("عرّف ف أ مع ب = 0\n    أرجع أ\nعرّف ج س مع ص = 0\n    أرجع س\nقل ف ج 1 مع 2\n"),
+            "عرّف ف أ مع ب = 0\n    أرجع أ\nعرّف ج س مع ص = 0\n    أرجع س\nقل ف (ج 1) مع 2\n");
+        assert_eq!(up("قل \"{ف ج 1 من 2}\"\n"), "قل \"{ف ج 1 من 2}\"\n");
+        assert_eq!(up("قل \"{أضف قيمة 1 من د إلى ق}\"\n"), "قل \"{أضف قيمة 1 من د إلى ق}\"\n");
+        // `من` and an imported module
+        assert_eq!(up("استخدم رياضيات\nقل طول جذر 16 من رياضيات\n"), "استخدم رياضيات\nقل طول (جذر 16) من رياضيات\n");
+        // a line 0.2 refuses: the error says how to upgrade it
+        let src = "قل ف س مع ص + 1 إلى ع\n";
+        let help = parser::parse(src, FID).unwrap_err()[0].help.clone().unwrap_or_default();
+        assert!(help.contains("--ترقية"), "{help}");
+        assert_eq!(up(src), "قل ف س مع (ص + 1) إلى ع\n");
+        // the pipe keeps «عند الفشل» in the value of its step, as before
+        assert_eq!(up("ليكن ن = 1 ثم ف مع 2 عند الفشل 0\n"), "ليكن ن = 1 ثم ف مع 2 عند الفشل 0\n");
+        // pipe steps
+        assert_eq!(up("ليكن ن = 1 ثم ف مع 2 + 3\n"), "ليكن ن = 1 ثم ف مع (2 + 3)\n");
+        // untouched: the same reading under both rules
+        for same in [
+            "قل ف س مع ص\n",
+            "قل ف س مع (ص + 1)\n",
+            "قل ف س مع -1 يساوي 0\n",
+            "قل عنصر 1 من ق\n",
+            "قل ف (ج 1) مع 2\n",
+            "لكل ك من 1 إلى طول ق + 1\n    قل ك\n",
+            "ليكن قيمة = 3\nقل طول قيمة من د\n",
+            "قل مطلق س مع 5، 2\n",
+            // the closed argument and the last argument of a whole statement read the arithmetic as 0.1 did
+            "عرّف ف أ مع ب إلى ج = 0\n    أرجع أ\nقل ف س مع ص + 1 إلى 5\n",
+            "عرّف ف أ مع ب = 0\n    أرجع أ\nف س مع ص + 1\n",
+            // a parameter of `عدّل` hides the function of the same name
+            "عرّف رمّز أ مع ب
+    أرجع أ
+عدّل ف م مع رمز مع ن
+    أرجع ف م مع رمز مع ن
+",
+        ] {
+            assert_eq!(up(same), same);
+        }
+        // the warning of the same places
+        let ws = crate::lint::warnings(&parser::parse("قل ف س مع ص + 1\n", FID).unwrap(), "قل ف س مع ص + 1\n");
+        assert_eq!(ws.iter().map(|d| d.code).collect::<Vec<_>>(), ["R006"]);
+    }
+
+    #[test]
+    fn bare_collections_and_header_colons_are_written_in_full() {
+        // `قائمة` and `قاموس` alone are the empty ones; the formatter writes the word that says so
+        assert_eq!(f("ليكن ق = قائمة\nليكن د = قاموس\nقل (قائمة)\n"), "ليكن ق = قائمة فارغة\nليكن د = قاموس فارغ\nاطبع (قائمة فارغة)\n");
+        assert_eq!(f("ليكن م = قائمة قائمة و قائمة 1\n"), "ليكن م = قائمة قائمة فارغة و قائمة 1\n");
+        assert_eq!(f("ليكن ق = قائمة فارغة\nليكن ك = قائمة\n    1\n"), "ليكن ق = قائمة فارغة\nليكن ك = قائمة\n    1\n");
+        // a `:` at the end of a header is taken off (the same program)
+        assert_eq!(f("إذا س أكبر من 3:\n    اطبع 1\nوإلا:\n    اطبع 2\n"), "إذا س أكبر من 3\n    اطبع 1\nوإلا\n    اطبع 2\n");
+        assert_eq!(f("طالما س :\n    اطبع 1\n"), "طالما س\n    اطبع 1\n");
+        assert_eq!(f("عرّف ف ن:\n    اطبع 1\n"), "عرّف ف ن\n    اطبع 1\n");
+        // numbers written scientifically stay as written
+        let sci = "اطبع 1.0e20\nاطبع 2.5e-3 + 1e6\n";
+        assert_eq!(f(sci), sci);
+        // the warning names the colon and gives the line without it
+        let src = "إذا صح:\n    اطبع 1\n";
+        let ws = crate::lint::warnings(&parser::parse(src, FID).unwrap(), src);
+        assert_eq!(ws.iter().map(|d| d.code).collect::<Vec<_>>(), ["R007"]);
+        assert_eq!(ws[0].suggestion.as_deref(), Some("إذا صح"));
     }
 
     #[test]

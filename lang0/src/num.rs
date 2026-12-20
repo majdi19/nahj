@@ -570,6 +570,12 @@ pub fn big_to_string(b: &BigInt) -> String {
 
 /// Decimal digits (ASCII, no sign) -> big integer within the size limit.
 pub fn parse_big(digits: &str) -> Option<BigInt> {
+    // الأصفار البادئة لا تزيد القيمة: تُشطب قبل فحص الطول (ولا شيء بعدها يعني الصفر)
+    let trimmed = digits.trim_start_matches('0');
+    if trimmed.is_empty() && !digits.is_empty() {
+        return Some(BigInt::from(0));
+    }
+    let digits = if digits.is_empty() { digits } else { trimmed };
     // a decimal digit carries log2(10) = 3.3219 bits: refuse before the quadratic conversion when it is certain to be too long
     if digits.len() as u64 > MAX_BITS * 302_000 / 1_000_000 + 2 {
         return None;

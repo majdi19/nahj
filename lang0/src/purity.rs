@@ -88,11 +88,11 @@ impl<'p> World<'p> {
     /// Built-in words that only compute from their arguments.
     fn pure_builtin(&self, name: &str) -> bool {
         const WORDS: &[&str] = &[
-            RANGE_FN, RANGE_DOWN_FN, FILTER_FN, FALLBACK_FN,
+            RANGE_FN, RANGE_DOWN_FN, FILTER_FN, FALLBACK_FN, crate::parser::INDEX_FN,
             w!(fn.len), w!(fn.count), w!(fn.int), w!(fn.float), w!(fn.text), w!(fn.sum), w!(fn.avg), w!(fn.max), w!(fn.min),
             w!(fn.abs), w!(fn.round), w!(fn.first), w!(fn.last), w!(fn.item), w!(fn.sorted), w!(fn.reversed),
             w!(fn.contains), w!(fn.map), w!(fn.join), w!(fn.value), w!(fn.keys), w!(fn.values), w!(fn.split), w!(fn.lines),
-            w!(fn.trim), w!(fn.replace), w!(fn.chars), w!(fn.starts), w!(fn.ends), w!(fn.succeeded), w!(fn.type_of), w!(fn.ord), w!(fn.chr), w!(fn.sqrt),
+            w!(fn.trim), w!(fn.replace), w!(fn.chars), w!(fn.starts), w!(fn.ends), w!(fn.succeeded), w!(fn.type_of), w!(fn.ord), w!(fn.chr), w!(fn.upper), w!(fn.lower), w!(fn.slice), w!(fn.sqrt),
             w!(kw.success), w!(kw.fail), w!(variant.some), w!(variant.none),
         ];
         const MATH: &[&str] = &[
@@ -197,7 +197,8 @@ impl<'w, 'p> Scan<'w, 'p> {
             args.iter().for_each(|a| self.expr(&a.value));
             return;
         }
-        let user = self.reach(name);
+        // the interpreter resolves a local name first: a parameter named like a function is not that function
+        let user = !self.local(name) && self.reach(name);
         let field = spelled(name, |n| self.w.fields.contains(&n).then_some(())).is_some();
         if !user && self.local(name) {
             // a field read, or a call of a function held in a variable (unknown)
@@ -207,7 +208,7 @@ impl<'w, 'p> Scan<'w, 'p> {
                 Some(prep(w!(kw.to)))
             } else if one_of(name, &[w!(fn.remove)]) {
                 Some(prep(w!(kw.from)))
-            } else if one_of(name, &[w!(fn.put)]) {
+            } else if one_of(name, &[w!(fn.put), crate::parser::PUT_HIDDEN]) {
                 Some(prep(w!(kw.in)))
             } else if one_of(name, &[w!(fn.sort), w!(fn.reverse)]) {
                 Some(args.first())

@@ -156,29 +156,56 @@ fn lexed_has(line: &str, word: &str) -> bool {
 pub fn convert(src: &str, to_grammar: bool) -> Result<String, Vec<Diagnostic>> {
     let mut text = src.strip_prefix('\u{FEFF}').unwrap_or(src).replace('\r', "");
     let want = parse_all(&text)?;
-    let mut refused: Vec<String> = Vec::new();
+    let mut refused: std::collections::HashSet<String> = std::collections::HashSet::new();
     loop {
         let prog = parse_all(&text)?;
         let t = Text::new(&text);
-        let mut next: Option<(String, String)> = None;
+        // كل التعديلات المستقلة (مواضع أسطر لا تتداخل) من مرور واحد
+        let mut found: Vec<(String, Edit)> = Vec::new();
         blocks(&prog.stmts, 0, &mut |block, i, depth| {
-            if next.is_some() {
-                return;
-            }
             let Some(e) = edit_for(&t, block, i, depth, to_grammar) else { return };
             let key = t.lines[e.from..e.to].join("\n");
             if refused.contains(&key) {
                 return;
             }
-            let mut lines: Vec<String> = t.lines[..e.from].iter().map(|l| l.to_string()).collect();
-            lines.extend(e.with);
-            lines.extend(t.lines[e.to..].iter().map(|l| l.to_string()));
-            next = Some((key, lines.join("\n")));
+            found.push((key, e));
         });
-        let Some((key, candidate)) = next else { return Ok(text) };
+        found.sort_by_key(|(_, e)| e.from);
+        let mut end = 0;
+        found.retain(|(_, e)| {
+            let ok = e.from >= end;
+            if ok {
+                end = e.to;
+            }
+            ok
+        });
+        if found.is_empty() {
+            return Ok(text);
+        }
+        // دفعة واحدة مطبّقة من آخر الملف لأوله؛ عند الفشل نرجع إلى أول تعديل وحده
+        if found.len() > 1 {
+            let mut lines: Vec<String> = t.lines.iter().map(|l| l.to_string()).collect();
+            for (_, e) in found.iter().rev() {
+                lines.splice(e.from..e.to, e.with.iter().cloned());
+            }
+            let candidate = lines.join("\n");
+            if let Ok(p) = parse_all(&candidate) {
+                if crate::span::ignoring_spans(|| p == want) {
+                    text = candidate;
+                    continue;
+                }
+            }
+        }
+        let (key, e) = found.swap_remove(0);
+        let mut lines: Vec<String> = t.lines[..e.from].iter().map(|l| l.to_string()).collect();
+        lines.extend(e.with);
+        lines.extend(t.lines[e.to..].iter().map(|l| l.to_string()));
+        let candidate = lines.join("\n");
         match parse_all(&candidate) {
             Ok(p) if crate::span::ignoring_spans(|| p == want) => text = candidate,
-            _ => refused.push(key),
+            _ => {
+                refused.insert(key);
+            }
         }
     }
 }

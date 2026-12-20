@@ -74,7 +74,10 @@ function words(e, site, source, line) {
   }
   if (e.info?.code === "X005") {
     const { i, n, what } = e.info;
-    return ["X005", `الموقع ${i} خارج حدود ${what} (عدد العناصر ${n}).`, n === 0 ? `لا مواقع في ${what} لعدم وجود عناصر.` : `تبدأ المواقع من 1، وآخر موقع صالح هو ${n}.`];
+    const help = i === 0 ? "العد بنهج من 1: الأول عنصر 1 من س، والآخر عنصر (طول س) من س."
+      : i < 0 ? "لا عدّ من الآخر بالسالب، فالمواقع من 1 إلى عدد العناصر. للآخر اكتب عنصر (طول س) من س."
+      : n === 0 ? `لا مواقع في ${what} لعدم وجود عناصر.` : `تبدأ المواقع من 1، وآخر موقع صالح هو ${n}.`;
+    return ["X005", `الموقع ${i} خارج حدود ${what} (عدد العناصر ${n}).`, help];
   }
   if (e.info?.code === "X006") return ["X006", `لا يوجد مفتاح ${shown(e.info.key)} في القاموس.`, "تحقّق من وجود المفتاح أولًا هكذا يحتوي ق على م"];
   if (e.message === "division by zero") return ["X003", "لا يمكنك القسمة على صفر.", "المقسوم عليه صفر. افحصه قبل القسمة هكذا إذا ب != 0 فاطبع أ / ب"];
@@ -148,7 +151,7 @@ export function explain(name, fn, rt) {
       else if (!e.info && (text || list)) {
         const n = text || rt.isList ? Number(rt.len(from)) : from.a.length;
         const i = Number(at);
-        if (i === 0 || i > n || i < -n) e.info = { code: "X005", i, n, what: text ? "النص" : "القائمة" };
+        if (i < 1 || i > n) e.info = { code: "X005", i, n, what: text ? "النص" : "القائمة" };
       }
       throw e;
     }

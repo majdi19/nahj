@@ -157,7 +157,7 @@ class P(Out):
     def match(self, res, engine):
         if not res.ok:
             # the clock and the working directory do not exist in the browser: «غير متاح بالمتصفح» (X026) is the designed answer there
-            if self.browser_unavailable and engine == "wasm" and res.codes[:1] == ["X026"] and "بالمتصفح" in (res.err or ""):
+            if self.browser_unavailable and engine == "wasm" and res.codes[:1] == ["X026"] and "المتصفح" in (res.err or ""):
                 return True, ""
             return False, f"expected a value with property: {self.what}"
         s = res.out.rstrip("\n")
@@ -376,6 +376,9 @@ row("GLOBAL:نجح", "اطبع نجح {B}", E(ERRS_TYPE))
 row("GLOBAL:نوع_القيمة", "اطبع نوع_القيمة {B}", V("صحيح"))  # the hidden representation never shows: same type name as a small int
 row("GLOBAL:رقم_الحرف", "اطبع رقم_الحرف {B}", E(ERRS_TYPE))
 row("GLOBAL:حرف_الرقم", "اطبع حرف_الرقم {B}", E(ERRS_DOMAIN))  # a big integer is never a code point: an error, never wrapped into range
+row("GLOBAL:كبّر", "اطبع كبّر {B}", E(ERRS_TYPE))
+row("GLOBAL:صغّر", "اطبع صغّر {B}", E(ERRS_TYPE))
+row("GLOBAL:جزء", "اطبع جزء من (قائمة 1 و 2) من {B} إلى 2", E(ERRS_DOMAIN))  # a big integer is never a position: an error
 
 # ----- FILES (a scratch working directory; nothing may be written)
 row("FILES:اقرأ", "اطبع اقرأ {B}", E(ERRS_TYPE))

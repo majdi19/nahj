@@ -590,8 +590,8 @@ def _int(x):
 
 
 def _index(i, n):
-    k = n + i if i < 0 else i - 1
-    if i != 0 and 0 <= k < n:
+    k = i - 1
+    if 0 <= k < n:
         return k
     _fail("position out of range")
 

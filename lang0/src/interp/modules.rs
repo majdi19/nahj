@@ -160,8 +160,8 @@ impl<'a> Interp<'a> {
             return self.bind_module(m, &last.name, &full_name, pack, span);
         }
         if self.loading.contains(&key) {
-            return Err(Diagnostic::error("X017", span, format!("تستورد الوحدة «{full_name}» نفسها ضمن دورة."))
-                .with_help("لا يمكن لوحدتين أن تستورد إحداهما الأخرى. انقل المشترك بينهما إلى وحدة ثالثة.")
+            return Err(Diagnostic::error("X017", span, format!("الملف «{full_name}» يستخدم ملفًا يستخدمه هو بدوره، فيدور الاستيراد في دورة بلا نهاية."))
+                .with_help(concat!("انقل ما يشترك فيه الملفان إلى ملف ثالث، واكتب «", w!(kw.use), "» له في كليهما."))
                 .into());
         }
         #[cfg(not(feature = "packs"))]
@@ -184,7 +184,7 @@ impl<'a> Interp<'a> {
             Ok(p) => Rc::new(p),
             Err(mut ds) => {
                 let first = if ds.is_empty() {
-                    Diagnostic::error("X017", span, format!("يوجد خطأ في ملف الوحدة «{full_name}»."))
+                    Diagnostic::error("X017", span, format!("في ملف الوحدة «{full_name}» خطأ يمنع تشغيله."))
                 } else {
                     ds.remove(0)
                 };

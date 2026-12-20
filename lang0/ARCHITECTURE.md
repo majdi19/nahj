@@ -124,7 +124,10 @@ What a program may write is in `SYNTAX.md` (the only list of words, statements a
   mutated. A function can never change a caller's variable except via its return value, or as an in-out place
   (`عدّل` functions and methods, whose first argument is written back).
 - **Bindings:** `ليكن` may be assigned again, `ثابت` may not (X007). Re-binding the same name in the same scope is
-  allowed (shadowing). Block scopes: each indented block is a scope.
+  allowed. Block scopes: each indented block is a scope. `ليكن X = ...` (or `اجعل`) where an ENCLOSING block of the same
+  function (or of the same top-level body) already declared a mutable `X` assigns to it, exactly as `X = ...` does: it is
+  rewritten to an assignment right after parsing (`parser/implicit.rs`), so every engine and converter sees the same tree. A
+  function starts a fresh scope; a constant is never assigned (`قرارات/13-ليكن-داخل-كتلة-يسند.md`).
 - **Functions:** `عرّف` definitions are hoisted within their block (mutual recursion works).
   Named functions see the enclosing scope's names *by lookup at call time for globals* and
   *captured by value* for locals. Lambdas `س يعطي تعبير` capture by value, when they are
@@ -140,8 +143,8 @@ What a program may write is in `SYNTAX.md` (the only list of words, statements a
   `unicode-segmentation`. A position gives a 1-grapheme string. `+` concatenates strings only. `*` with صحيح repeats.
 - **Equality:** `يساوي` is deep structural. Different types are simply unequal (not an error).
   Order comparisons on different non-numeric types -> X002.
-- **Positions:** 1-based for lists, strings and buffers (`عنصر 1 من ق` is the first); a negative position counts from the end
-  (`عنصر (-1) من ق` is the last); 0 and beyond the ends are X005. `لكل س من A إلى B` includes both ends and never counts down.
+- **Positions:** 1-based for lists, strings and buffers (`عنصر 1 من ق` is the first); the last is `عنصر (عدد ق) من ق`; there
+  is no counting from the end: 0, a negative position and a position beyond the end are X005 (a written `ق[0]` / `ق[-1]` is P048). `لكل س من A إلى B` includes both ends and never counts down.
 - **Dicts:** insertion-ordered; keys must be صحيح/نص/منطقي. `قيمة K من D` on a missing key -> X006.
 - **Result/Option:** built-in enums `نتيجة` = `نجاح` | `فشل` and `خيار` = `بعض` | `لا شيء`. `حاول X`: on نجاح/بعض the inner value;
   on فشل/لا شيء it returns that from the current function; at top level it stops the program with X012 (with the failure text).

@@ -1,4 +1,7 @@
 # Windows: the Visual C++ runtime is linked in, so lang0.exe starts on a clean Windows 10 or later (no VCRUNTIME140.dll).
 # The universal CRT (api-ms-win-crt-*) is part of Windows 10+ and stays dynamic: linking it in costs 143 KB more. Checked by tests/accept/no_python.py.
+#
+# Size round of 0.5: inline-threshold=100 (LLVM default at opt-level 3 is 250) shrinks the full (tools) exe by ~9% with the same
+# speed on every vm_* benchmark of scripts/budgets.py (measured: fib 51.4 -> 51.5 ms, loop_sum 114 -> 111, list_build 71 -> 76 within noise).
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/NODEFAULTLIB:libucrt.lib", "-C", "link-arg=/DEFAULTLIB:ucrt.lib"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/NODEFAULTLIB:libucrt.lib", "-C", "link-arg=/DEFAULTLIB:ucrt.lib", "-C", "llvm-args=-inline-threshold=100"]

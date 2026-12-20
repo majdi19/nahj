@@ -160,8 +160,8 @@ def program(seed):
             lines += ["لكل ح%d في %s" % (count, s), "    اطبع ح%d" % count]
             count += 1
         elif kind == 22:
-            lines += ["إذا (طول %s) أكبر من 0" % s, "    اطبع عنصر (0 - 1) من %s و (حروف %s) و (\"%s\" ضمن %s)"
-                      % (s, s, random.choice(WORDS[1:]), s)]
+            lines += ["إذا (طول %s) أكبر من 0" % s, "    اطبع عنصر (طول %s) من %s و (حروف %s) و (\"%s\" ضمن %s)"
+                      % (s, s, s, random.choice(WORDS[1:]), s)]
         elif kind == 23:
             lines.append("اطبع (نظّف (\" \" + %s + \" \")) و %s == %s و %s أصغر من %s" % (s, s, t, s, t))
         elif kind == 24:

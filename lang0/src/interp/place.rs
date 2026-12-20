@@ -343,6 +343,11 @@ impl<'a> Interp<'a> {
                         if rest.is_empty() {
                             return match op {
                                 LeafOp::Set(v) => {
+                                    let info = ev.info.clone();
+                                    let v = match &info.variants[ev.idx].fields[idx].ty {
+                                        Some(t) => self.coerce(v, t, &format!("الحقل «{}» بـ«{}»", name, info.name), span)?,
+                                        None => v,
+                                    };
                                     ev.payload[idx] = v;
                                     Ok(Value::Unit)
                                 }

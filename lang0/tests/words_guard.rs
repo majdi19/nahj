@@ -271,7 +271,7 @@ fn the_x64_compiler_follows_the_table() {
     for (id, words) in base.iter().filter(|(id, _)| id.starts_with("kw.")) {
         for w in words {
             let who = id == "kw.who" && x64.contains(&format!("ن == \"{w}\""));
-            let first_of_line = id == "kw.let" && parser.contains(w.as_str());
+            let first_of_line = (id == "kw.let" || id == "kw.while") && parser.contains(w.as_str());
             // reserved for later: no code reads it
             if id != "kw.unsafe" && !compiler.contains(w) && !who && !first_of_line {
                 bad.push(format!("{id}: «{w}» is in the base but the x64 compiler's tables lack it"));

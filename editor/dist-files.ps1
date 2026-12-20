@@ -1,16 +1,8 @@
 ﻿# الملفات اللي بتنشحن مع المحرر. مشتركة بين build.ps1 (نسخة مجلد nahj) وdist.ps1 (zip التوزيع). تُستدعى بـ«. dist-files.ps1».
 # بتكتب فوق ملفاتنا بس، وما بتمحي إشي بالوجهة (حزم المستخدم جوّا «حزم» بتضل).
-function Copy-NahjFiles([string]$Repo, [string]$Release, [string]$Dest, [string]$EditorName = 'midad.exe') {
-    New-Item -ItemType Directory -Force -Path $Dest | Out-Null
-    # البرامج: المحرر + المفسّر + مكوّن بايثون الاختياري (جنب بعض، المحرر بيدوّر على المفسّر بمجلده)
-    Copy-Item -LiteralPath (Join-Path $Release 'midad.exe') -Destination (Join-Path $Dest $EditorName) -Force   # التوزيع: midad.exe
-    Copy-Item -LiteralPath (Join-Path $Release 'lang0.exe') -Destination $Dest -Force
-    # مكوّن بايثون مع بايثون تبعه بمجلد «python»: «استخدم» لمكتبات بايثون بتشتغل بدون ما المستخدم يثبّت إشي
-    $py = Join-Path $Dest 'python'
-    & python (Join-Path $Repo 'editor\scripts\python-runtime.py') $py
-    if ($LASTEXITCODE -ne 0) { throw 'ما قدرت أجهّز مجلد python (بده بايثون 3.14 كامل على جهاز البناء)' }
-    Copy-Item -LiteralPath (Join-Path $Release 'lang0-python.exe') -Destination $py -Force
-    # الحزم: `استخدم اسم` بيدوّر على مجلد «حزم» جنب lang0.exe. مجلدات «فحص» (سكربتات بايثون للمطوّر) ما بتنشحن
+# الحزم: `استخدم اسم` بيدوّر على مجلد «حزم» جنب lang0.exe. مجلدات «فحص» (سكربتات بايثون للمطوّر) ما بتنشحن.
+# مفصولة بدالة لأنه make_release.ps1 بيستعملها هي كمان.
+function Copy-NahjPacks([string]$Repo, [string]$Dest) {
     $packs = Join-Path $Dest 'حزم'
     New-Item -ItemType Directory -Force -Path $packs | Out-Null
     Copy-Item -LiteralPath (Join-Path $Repo 'حزم\فهرس.txt') -Destination $packs -Force
@@ -23,6 +15,19 @@ function Copy-NahjFiles([string]$Repo, [string]$Release, [string]$Dest, [string]
             if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination $to -Force }
         }
     }
+}
+
+function Copy-NahjFiles([string]$Repo, [string]$Release, [string]$Dest, [string]$EditorName = 'midad.exe') {
+    New-Item -ItemType Directory -Force -Path $Dest | Out-Null
+    # البرامج: المحرر + المفسّر + مكوّن بايثون الاختياري (جنب بعض، المحرر بيدوّر على المفسّر بمجلده)
+    Copy-Item -LiteralPath (Join-Path $Release 'midad.exe') -Destination (Join-Path $Dest $EditorName) -Force   # التوزيع: midad.exe
+    Copy-Item -LiteralPath (Join-Path $Release 'lang0.exe') -Destination $Dest -Force
+    # مكوّن بايثون مع بايثون تبعه بمجلد «python»: «استخدم» لمكتبات بايثون بتشتغل بدون ما المستخدم يثبّت إشي
+    $py = Join-Path $Dest 'python'
+    & python (Join-Path $Repo 'editor\scripts\python-runtime.py') $py
+    if ($LASTEXITCODE -ne 0) { throw 'ما قدرت أجهّز مجلد python (بده بايثون 3.14 كامل على جهاز البناء)' }
+    Copy-Item -LiteralPath (Join-Path $Release 'lang0-python.exe') -Destination $py -Force
+    Copy-NahjPacks $Repo $Dest
     # الرخصة والإشعارات بتنشحن مع كل نسخة (MIT وBSD وApache والخطوط وWebView2 بيشترطوا نصوصهم مع الملف الثنائي)
     # رخصة نهج: MIT OR Apache-2.0، على اختيار المستعمل
     Copy-Item -LiteralPath (Join-Path $Repo 'LICENSE-MIT') -Destination (Join-Path $Dest 'LICENSE-MIT.txt') -Force

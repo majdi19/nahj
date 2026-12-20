@@ -130,11 +130,20 @@ fn control_flow_and_ranges() {
     assert!(c.contains("Serial.println(true ? \"صح\" : \"خطأ\");"), "{c}");
     let c = gen("لكل س من 5 نزولا إلى 1\n    اطبع س\nكرر 3 مرات\n    اطبع \"أ\"\nلكل ك من 1 إلى 2 + 2\n    اطبع ك\n");
     assert!(c.contains("for (int32_t u_s = 5; u_s >= 1; --u_s) {"), "{c}");
-    assert!(c.contains("for (int32_t nahj_i1 = 1; nahj_i1 <= 3; ++nahj_i1) {"), "{c}");
-    assert!(c.contains("for (int32_t u_k = 1, nahj_e2 = (2 + 2); u_k <= nahj_e2; ++u_k) {"), "{c}");
+    assert!(c.contains("for (int32_t nahj_i1 = 1, nahj_e2 = 3; nahj_i1 <= nahj_e2; ++nahj_i1) {"), "{c}");
+    assert!(c.contains("for (int64_t nahj_c3 = 1, nahj_e3 = (2 + 2); nahj_c3 <= nahj_e3; ++nahj_c3) {"), "{c}");
+    assert!(c.contains("int32_t u_k = nahj_c3;"), "{c}");
     // an ascending range whose end is below its start is just an empty loop: the same header as any ascending loop
     let c = gen("ليكن ب = 1\nلكل س من 5 إلى ب\n    اطبع س\n");
-    assert!(c.contains("for (int32_t u_s = 5, nahj_e1 = u_b; u_s <= nahj_e1; ++u_s) {"), "{c}");
+    assert!(c.contains("for (int64_t nahj_c1 = 5, nahj_e1 = u_b; nahj_c1 <= nahj_e1; ++nahj_c1) {"), "{c}");
+}
+
+#[test]
+fn a_range_ending_at_the_int32_edge_counts_wide() {
+    // `++v` past INT32_MAX is undefined: the counter is 64-bit and the variable a copy
+    let c = gen("لكل س من 2147483646 إلى 2147483647\n    اطبع س\n");
+    assert!(c.contains("for (int64_t nahj_c1 = 2147483646, nahj_e1 = 2147483647; nahj_c1 <= nahj_e1; ++nahj_c1) {"), "{c}");
+    assert!(c.contains("int32_t u_s = nahj_c1;"), "{c}");
 }
 
 #[test]

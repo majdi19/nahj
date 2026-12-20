@@ -4,12 +4,14 @@
 //! Order: `NAME.nahj` next to the importing file, then `حزم/NAME/NAME.nahj` there, then the same folder beside the
 //! executable, then the packs the host gave (`add`, the web). A name is only ever matched against directory entries
 //! (never joined into a path), so no name can leave the pack folder.
+//! A package that may hold no non-ASCII path (the Store) ships `packs/names.txt` + `packs/<folder>/<folder>.nahj` instead of
+//! `حزم/NAME/NAME.nahj`: the Arabic folder is tried first, then that one (`in_ascii_pack_folder`).
 //! Removing the feature: delete this file and its three callers (interp/modules.rs, vm/compiler.rs, wasm.rs).
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use crate::config::{self, PACK_DIR};
+use crate::config::{self, PACK_DIR, PACK_DIR_ASCII, PACK_INDEX_ASCII};
 use crate::diag::Diagnostic;
 use crate::interp::find_entry;
 use crate::span::{FileId, Span};
@@ -76,11 +78,42 @@ pub fn used_names(src: &str) -> Vec<String> {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn in_pack_folder(root: &Path, name: &str) -> Option<Found> {
+    in_arabic_pack_folder(root, name).or_else(|| in_ascii_pack_folder(root, name))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn in_arabic_pack_folder(root: &Path, name: &str) -> Option<Found> {
     let pack = find_entry(&find_entry(root, PACK_DIR, true)?, name, true)?;
     Some(match find_entry(&pack, name, false) {
         Some(file) => Found::Pack(file),
         None => Found::Empty,
     })
+}
+
+/// The all-ASCII layout (`packs/names.txt`, `packs/<folder>/<folder>.nahj`). The folder name comes from the index file and is
+/// checked to be letters, digits, `_` or `-`, so a name still cannot leave the pack folder.
+#[cfg(not(target_arch = "wasm32"))]
+fn in_ascii_pack_folder(root: &Path, name: &str) -> Option<Found> {
+    if crate::bundle::loaded().is_some() {
+        return None;
+    }
+    let dir = root.join(PACK_DIR_ASCII);
+    let index = std::fs::read_to_string(dir.join(PACK_INDEX_ASCII)).ok()?;
+    let want = crate::lexer::normalize_ident(name);
+    let folder = index
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .find(|(n, _)| crate::lexer::normalize_ident(n.trim().trim_start_matches('\u{feff}')) == want)
+        .map(|(_, f)| f.trim())?;
+    if folder.is_empty() || !folder.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+        return None;
+    }
+    let pack = dir.join(folder);
+    if !pack.is_dir() {
+        return None;
+    }
+    let file = pack.join(format!("{folder}.{}", config::FILE_EXT));
+    Some(if file.is_file() { Found::Pack(file) } else { Found::Empty })
 }
 
 /// The pack folders: beside the importing file, the folder a pack sits in (for its dependencies), and beside the executable.
@@ -90,7 +123,7 @@ fn in_folders(dir: &Path, name: &str) -> Option<Found> {
         return Some(f);
     }
     let want = crate::lexer::normalize_ident(PACK_DIR);
-    let root = dir.parent().filter(|p| p.file_name().is_some_and(|n| crate::lexer::normalize_ident(&n.to_string_lossy()) == want));
+    let root = dir.parent().filter(|p| p.file_name().is_some_and(|n| crate::lexer::normalize_ident(&n.to_string_lossy()) == want || n.to_string_lossy() == PACK_DIR_ASCII));
     if let Some(f) = root.and_then(|p| in_pack_folder(p.parent()?, name)) {
         return Some(f);
     }

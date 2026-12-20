@@ -5,9 +5,44 @@
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
+/// The value of `pub const NAME: &str = "...";` in `src/config.rs` (the one place that holds the names; the file is not a module of the build script).
+#[cfg(windows)]
+fn config_str(src: &str, name: &str) -> String {
+    let head = format!("pub const {name}: &str = \"");
+    let from = src.find(&head).unwrap_or_else(|| panic!("{name} is not in src/config.rs")) + head.len();
+    src[from..from + src[from..].find('"').expect("closing quote")].to_string()
+}
+
+/// The Windows version resource of the executables (Explorer's Details tab): product and company name from `config.rs`,
+/// the version from `Cargo.toml`. Only when the TARGET is Windows (never the wasm); the resource compiler is found by `embed-resource`.
+#[cfg(windows)]
+fn version_resource(out_dir: &Path) {
+    if env::var("CARGO_CFG_TARGET_OS").map_or(true, |o| o != "windows") {
+        return;
+    }
+    let version = env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION");
+    let mut n = version.split(|c: char| !c.is_ascii_digit()).map(|p| p.parse::<u32>().unwrap_or(0));
+    let (a, b, c) = (n.next().unwrap_or(0), n.next().unwrap_or(0), n.next().unwrap_or(0));
+    let config = fs::read_to_string("src/config.rs").expect("src/config.rs");
+    println!("cargo:rerun-if-changed=src/config.rs");
+    let name = format!("{} ({})", config_str(&config, "LANG_NAME_AR"), config_str(&config, "LANG_BRAND_LATIN"));
+    let rc = format!(
+        "#pragma code_page(65001)\n1 VERSIONINFO\nFILEVERSION {a},{b},{c},0\nPRODUCTVERSION {a},{b},{c},0\nFILEOS 0x40004\nFILETYPE 1\n{{\n BLOCK \"StringFileInfo\"\n {{\n  BLOCK \"040904B0\"\n  {{\n   VALUE \"CompanyName\", \"{name}\"\n   VALUE \"FileDescription\", \"{name}\"\n   VALUE \"FileVersion\", \"{version}\"\n   VALUE \"InternalName\", \"{name}\"\n   VALUE \"ProductName\", \"{name}\"\n   VALUE \"ProductVersion\", \"{version}\"\n  }}\n }}\n BLOCK \"VarFileInfo\"\n {{\n  VALUE \"Translation\", 0x409, 1200\n }}\n}}\n"
+    );
+    let path = out_dir.join("version.rc");
+    fs::write(&path, rc).expect("write version.rc");
+    // the resource is a nicety: a machine without a resource compiler still builds (the build says so)
+    if let Err(e) = embed_resource::compile(&path, embed_resource::NONE).manifest_optional() {
+        println!("cargo:warning=no Windows version resource: {e}");
+    }
+}
+#[cfg(not(windows))]
+fn version_resource(_out_dir: &Path) {}
+
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+    version_resource(&out_dir);
     let dir = manifest.join("pylib");
     println!("cargo:rerun-if-changed=pylib");
     println!("cargo:rerun-if-changed=build.rs");
@@ -286,11 +321,12 @@ fn words_rs(rows: &[Word]) -> String {
         s.push_str(&format!("    (Kw::{}, &[{}]),\n", camel(&name(r)), list(&r.spellings())));
     }
     s.push_str("];\n");
-    let starts: Vec<String> = of("kw").iter().flat_map(|r| r.line_start.iter().map(|(a, _)| norm(a))).collect();
-    if of("kw").iter().any(|r| !r.line_start.is_empty() && r.id != "kw.let") {
-        panic!("كلمات.txt: خانة «بأول السطر» مدعومة لـkw.let بس");
+    let starts_of = |id: &str| -> Vec<String> { of("kw").iter().filter(|r| r.id == id).flat_map(|r| r.line_start.iter().map(|(a, _)| norm(a))).collect() };
+    if of("kw").iter().any(|r| !r.line_start.is_empty() && r.id != "kw.let" && r.id != "kw.while") {
+        panic!("كلمات.txt: خانة «بأول السطر» مدعومة لـkw.let وkw.while بس");
     }
-    s.push_str(&format!("pub const LINE_START_LET: &[&str] = &[{}];\n", list(&starts)));
+    s.push_str(&format!("pub const LINE_START_LET: &[&str] = &[{}];\n", list(&starts_of("kw.let"))));
+    s.push_str(&format!("pub const LINE_START_WHILE: &[&str] = &[{}];\n", list(&starts_of("kw.while"))));
     s.push_str(&format!("pub const WAW_FA_IF: &[&str] = &[{}];\n", list(&find("hint.prefixed_if").spellings())));
     s.push_str(&format!("pub const BARE_ELSE: &[&str] = &[{}];\n", list(&find("hint.bare_else").spellings())));
     s.push_str(&format!(
@@ -318,6 +354,18 @@ fn words_rs(rows: &[Word]) -> String {
     // built-in names
     let globals: Vec<String> = of("fn").iter().flat_map(|r| std::iter::once(r.word.clone()).chain(r.synonyms.iter().cloned()).chain(r.forms.iter().cloned()).chain(r.hard_prose())).collect();
     s.push_str(&format!("pub static GLOBAL_NAMES: &[&str] = &[{}];\n", list(&globals)));
+    // every word of the table, folded and sorted: a name that is one of them is left as written (`parser/fold.rs`)
+    let mut every: Vec<String> = rows
+        .iter()
+        .flat_map(|r| {
+            let prose = r.prose.iter().flat_map(|w| w.trim_end_matches('~').split('+').map(String::from).collect::<Vec<_>>());
+            r.spellings().into_iter().chain(r.line_start.iter().flat_map(|(a, b)| [a.clone(), b.clone()])).chain(prose).collect::<Vec<_>>()
+        })
+        .map(|w| fold(&w))
+        .collect();
+    every.sort();
+    every.dedup();
+    s.push_str(&format!("/// Every word of the table, folded (`value::fold_name`) and sorted.\npub static ALL_WORDS_FOLDED: &[&str] = &[{}];\n", list(&every)));
     s.push_str("/// Other accepted spellings of built-in names, modules and library names: (normalized spelling, the word as shown,\n/// is it nobody else's word).\npub static BUILTIN_ALIASES: &[(&str, &str, bool)] = &[");
     let builtin = |r: &&Word| matches!(r.family(), "fn" | "lib" | "mod");
     for r in rows.iter().filter(builtin) {

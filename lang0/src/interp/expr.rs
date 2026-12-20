@@ -269,7 +269,14 @@ impl<'a> Interp<'a> {
                         if y == 0.0 {
                             Err(self.x003(span).into())
                         } else {
-                            Ok(Value::Float(x - y * (x / y).floor()))
+                            // باقٍ دقيق (fmod) ثم تصحيح الإشارة لتطابق إشارة المقسوم عليه كما في بايثون
+                            let mut r = x % y;
+                            if r == 0.0 {
+                                r = 0.0f64.copysign(y);
+                            } else if (r < 0.0) != (y < 0.0) {
+                                r += y;
+                            }
+                            Ok(Value::Float(r))
                         }
                     }
                     _ => Ok(Value::Float(x.powf(y))),
@@ -615,7 +622,15 @@ impl<'a> Interp<'a> {
         drop(leaf_val);
         let place = self.resolve_place(pexpr)?;
         let name = b.name;
-        self.with_place_mut(&place, Some(name), span, move |it, leaf| stdlib::apply_mutating(it, name, leaf, a, span))
+        // experiment (exp/da3-assign): `ضع X في NAME` without `عند` is `NAME = X` unless NAME holds a container
+        let plain_put = name == w!(fn.put) && matches!(&pexpr.kind, ExprKind::Name(_)) && a.pos.len() == 1 && a.preps.is_empty();
+        self.with_place_mut(&place, Some(name), span, move |it, leaf| {
+            if plain_put && !matches!(leaf, Value::List(_) | Value::Dict(_) | Value::Buf(_)) {
+                *leaf = a.pos[0].clone();
+                return Ok(Value::Unit);
+            }
+            stdlib::apply_mutating(it, name, leaf, a, span)
+        })
     }
 
     pub fn call_value(&mut self, f: &Value, args: Vec<CallArg>, span: Span, callee_span: Span) -> R<Value> {
@@ -1015,6 +1030,10 @@ impl<'a> Interp<'a> {
                 if let Some((info, idx)) = self.resolve_variant(&id.name, v) {
                     return Ok(matches!(v, Value::Enum(ev) if ev.info.name == info.name && ev.idx == idx));
                 }
+                // اسم بديل في أكثر من تعداد لا يصير ربطًا يطابق كل شيء
+                if self.variant_ambiguous(&id.name) {
+                    return Err(self.x001(&id.name, id.span, false).into());
+                }
                 binds.push((id.name.clone(), v.clone()));
                 Ok(true)
             }
@@ -1084,12 +1103,10 @@ pub fn to_args(ev: Vec<CallArg>) -> Args {
     a
 }
 
-/// 1-based position with negative-from-end (-1 = last); `None` when out of range (0 is invalid).
+/// 1-based position (counted from 1, no wrap-around: 0 and negative positions are errors); `None` when out of range.
 pub fn norm_index(i: i64, len: usize) -> Option<usize> {
-    let n = len as i64;
-    let k = if i < 0 { n + i } else { i - 1 };
-    if i != 0 && k >= 0 && k < n {
-        Some(k as usize)
+    if i >= 1 && i <= len as i64 {
+        Some((i - 1) as usize)
     } else {
         None
     }
@@ -1100,7 +1117,7 @@ pub fn norm_index(i: i64, len: usize) -> Option<usize> {
 /// `قيمة م من ق`), which has its own message.
 pub fn temp_target<'x>(e: &Expr, fname: &'x str) -> &'x str {
     match &e.kind {
-        ExprKind::Call { callee, args } if args.len() == 2 && matches!(&callee.kind, ExprKind::Name(f) if f.name == wn!(fn.item) || f.name == wn!(fn.value)) => "",
+        ExprKind::Call { callee, args } if args.len() == 2 && matches!(&callee.kind, ExprKind::Name(f) if f.name == wn!(fn.item) || f.name == wn!(fn.value) || f.name == crate::parser::INDEX_FN) => "",
         _ => fname,
     }
 }

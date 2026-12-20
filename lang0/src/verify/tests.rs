@@ -437,8 +437,8 @@ fn z3_proves_and_refutes_list_reads() {
     assert!(!rep.ok());
     let text = render_of(unsafe_read, &rep);
     assert!(text.contains("خارج القائمة") && text.contains("ق = []"), "{text}");
-    // from the end
-    let last = "عرّف آخر_واحد ق\n    يشترط عدد ق أكبر من 1\n    يضمن النتيجة يساوي عنصر -1 من ق\n    أرجع عنصر عدد ق من ق\n";
+    // the last one
+    let last = "عرّف آخر_واحد ق\n    يشترط عدد ق أكبر من 1\n    يضمن النتيجة يساوي عنصر (عدد ق) من ق\n    أرجع عنصر عدد ق من ق\n";
     let rep = prove(last, &z3);
     assert!(rep.ok(), "{}", render_of(last, &rep));
     // a list may be passed where only the length is used

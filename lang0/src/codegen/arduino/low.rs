@@ -13,9 +13,9 @@ const HALT: usize = 7;
 /// C++ helpers, written once and emitted only when used. `{T}` / `{U}` the signed / unsigned type, `{W}` its width, `{S}`
 /// the name suffix (empty for 32 bits, `64` for the long variant).
 const HELPERS: [&str; 8] = [
-    "static {T} nahj_floordiv{S}({T} a, {T} b) { {T} q = a / b; return ((a % b != 0) && ((a < 0) != (b < 0))) ? q - 1 : q; }",
-    "static {T} nahj_mod{S}({T} a, {T} b) { {T} r = a % b; return (r != 0 && ((r < 0) != (b < 0))) ? r + b : r; }",
-    "static {T} nahj_ipow{S}({T} a, {T} b) { {T} r = 1; while (b-- > 0) r *= a; return r; }",
+    "static {T} nahj_floordiv{S}({T} a, {T} b) { if (b == 0) nahj_halt(\"لا يمكنك القسمة على صفر\"); if (b == -1) return ({T})(({U})0 - ({U})a); {T} q = a / b; return ((a % b != 0) && ((a < 0) != (b < 0))) ? q - 1 : q; }",
+    "static {T} nahj_mod{S}({T} a, {T} b) { if (b == 0) nahj_halt(\"لا يمكنك القسمة على صفر\"); if (b == -1) return 0; {T} r = a % b; return (r != 0 && ((r < 0) != (b < 0))) ? r + b : r; }",
+    "static {T} nahj_ipow{S}({T} a, {T} b) { if (b < 0) nahj_halt(\"الأس سالب\"); {U} r = 1, x = ({U})a; while (b > 0) { if (b & 1) r *= x; x *= x; b >>= 1; } return ({T})r; }",
     "static {T} nahj_shl{S}({T} a, {T} n) { if (n < 0) nahj_halt(\"عدد خانات الإزاحة سالب\"); return n >= {W} ? 0 : ({T})(({U})a << n); }",
     "static {T} nahj_shr{S}({T} a, {T} n) { if (n < 0) nahj_halt(\"عدد خانات الإزاحة سالب\"); return n >= {W} ? (a < 0 ? -1 : 0) : a >> n; }",
     "static int32_t nahj_bitlen{S}({T} a) { {U} m = a < 0 ? ({U})0 - ({U})a : ({U})a; int32_t n = 0; while (m) { n++; m >>= 1; } return n; }",
@@ -57,7 +57,7 @@ impl Gen {
     /// Marks a helper as used; returns the suffix of its name.
     pub(super) fn help(&mut self, idx: usize, wide: bool) -> &'static str {
         self.o.need.push((idx, wide));
-        if matches!(idx, 3 | 4 | 6) {
+        if matches!(idx, 0 | 1 | 2 | 3 | 4 | 6) {
             self.o.need.push((HALT, false));
         }
         if wide { "64" } else { "" }
@@ -112,7 +112,7 @@ impl Gen {
     fn int_val(&mut self, e: &Expr) -> (String, Ty) {
         let (c, t) = self.val(e);
         if !matches!(t, Ty::Int | Ty::Long) {
-            self.err("A003", e.span, format!("المطلوب هنا عدد صحيح، والقيمة {}.", t.ar()), "تعمل عمليات البتات والمخازن على أعداد صحيحة فقط.");
+            self.err("A003", e.span, format!("هذه العملية تحتاج عددًا صحيحًا، لكن القيمة هنا {}.", t.ar()), concat!("استعمل «", w!(fn.int), "» لتحويل القيمة إلى عدد صحيح."));
             return (c, Ty::Int);
         }
         (c, t)
@@ -160,7 +160,7 @@ impl Gen {
     fn bits(&mut self, e: &Expr, id: &Ident, op: usize, x: Option<&Expr>, y: Option<&Expr>) -> (String, Ty) {
         let prep = BIT_PREPS[op];
         let (Some(x), true) = (x, prep.is_empty() || y.is_some()) else {
-            self.err("A005", e.span, format!("تنقص «{}» قيمة{}.", id.name, if prep.is_empty() { String::new() } else { format!(" أو «{prep}»") }), concat!("راجع صيغتها في مكتبة ", w!(mod.bits), "."));
+            self.err("A005", e.span, format!("ينقص الدالة «{}» قيمة{}.", id.name, if prep.is_empty() { String::new() } else { format!(" أو «{prep}»") }), concat!("راجع صيغتها في مكتبة ", w!(mod.bits), "."));
             return ("0".into(), Ty::Int);
         };
         let (a, ta) = self.int_val(x);
@@ -319,9 +319,13 @@ impl Gen {
             return Some((format!("{reg} = ({}){vc}", c_elem(w)), Ty::Void));
         }
         // the list words, on a buffer only
-        let target = if is(w!(fn.item)) {
+        let element = id.name == crate::parser::INDEX_FN;
+        let put = is(w!(fn.put)) || id.name == crate::parser::PUT_HIDDEN;
+        let target = if element {
+            first
+        } else if is(w!(fn.item)) {
             find(wn!(kw.from))
-        } else if is(w!(fn.put)) {
+        } else if put {
             find(wn!(kw.in))
         } else if is(w!(fn.count)) || is(w!(fn.len)) {
             first
@@ -332,7 +336,8 @@ impl Gen {
         if is(w!(fn.count)) || is(w!(fn.len)) {
             return Some((b.n.to_string(), Ty::Int));
         }
-        let Some(k) = (if is(w!(fn.put)) { find(wn!(kw.at)) } else { first }) else {
+        let second = args.iter().filter(|a| a.name.is_none()).nth(1).map(|a| &a.value);
+        let Some(k) = (if put { find(wn!(kw.at)) } else if element { second } else { first }) else {
             self.err("A005", e.span, format!("ينقص «{}» الموقع.", id.name), concat!("مثال: ", w!(fn.item), " 1 ", w!(kw.from), " م، أو: ", w!(fn.put), " 5 ", w!(kw.in), " م ", w!(kw.at), " 1"));
             return Some(zero);
         };
@@ -340,13 +345,13 @@ impl Gen {
             self.err("A009", k.span, "يبدأ موقع المخزن على اللوحة من 1. لا تدعم اللوحة العد من النهاية (الموقع السالب).", format!("اكتب الموقع من البداية، مثل {} للأخير.", b.n));
             return Some(zero);
         }
-        if is(w!(fn.put)) && matches!(&target?.kind, ExprKind::Name(n) if self.var_key(&n.name).is_some_and(|k| self.consts.contains_key(&k))) {
+        if put && matches!(&target?.kind, ExprKind::Name(n) if self.var_key(&n.name).is_some_and(|k| self.consts.contains_key(&k))) {
             self.err("A007", target?.span, "هذا المخزن ثابت ولا يقبل الكتابة.", concat!("عرّفه بـ«", w!(kw.let), "» إن أردت تغييره."));
             return Some(zero);
         }
         let kc = self.int_arg(k, "الموقع");
         let at = format!("nahj_b{}_at({kc})", b.id);
-        if !is(w!(fn.put)) {
+        if !put {
             return Some((format!("(({}){at})", width_ty(b.w).c()), width_ty(b.w)));
         }
         let Some(v) = first else {

@@ -112,7 +112,7 @@ export async function run(S) {
   await ev(`__editor.focus()`); await press('Alt+L'); await sleep(200);
 
   // إظهار وإخفاء
-  await setIt({ uiSymbols: false, uiStatus: false }); await sleep(100);
+  await setIt({ uiSymbols: 'off', uiStatus: false }); await sleep(100);
   const hid = await ev(`['.symbols', '.pos'].map((s) => getComputedStyle(document.querySelector(s)).display)`);
   check('editor parts can be hidden (symbols strip, status line)', hid.every((d) => d === 'none'), JSON.stringify(hid));
   check('the buttons that stay are still there (run, file, gear)', await ev(`['#run', '#btn-file', '#btn-gear'].every((s) => getComputedStyle(document.querySelector(s)).display !== 'none')`));
@@ -125,7 +125,7 @@ export async function run(S) {
   check('«رجّع الافتراضي» asks first', await ev(`!!document.querySelector('.dlg')`));
   await ev(`document.querySelector('.dlg [data-choice=yes]').click()`); await sleep(250);
   check('…then every setting is back to its default', await ev(`window.__app.registry.settings.list().every((d) => window.__app.settings.state[d.key] === d.default)`));
-  check('…and the hidden parts are visible again', (await ev(`getComputedStyle(document.querySelector('.symbols')).display`)) !== 'none');
+  check('…and the hidden parts are back to default (status line visible; symbols strip «auto» = hidden on desktop)', (await ev(`getComputedStyle(document.querySelector('.pos')).display`)) !== 'none' && (await ev(`document.documentElement.dataset.uiSymbols`)) === 'auto' && (await ev(`getComputedStyle(document.querySelector('.symbols')).display`)) === 'none');
   await press('Escape'); await sleep(100);
   check('Esc closes the dialog', !(await dlgOpen()));
 

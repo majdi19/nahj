@@ -27,14 +27,14 @@ fn resolve(stmts: &mut [Stmt], i: usize, open: &mut Vec<usize>) -> Result<(), Di
     }
     let (name, parents) = (t.name.clone(), t.parents.clone());
     if open.contains(&i) || open.len() > 64 {
-        return Err(bad(name.span, format!("النوع «{}» مثل نفسه (دائرة).", name.name), concat!("احذف أحد الأسماء بعد «", wn!(ctx.like), "».")));
+        return Err(bad(name.span, format!("النوع «{}» مكتوب على أنه يرث من نفسه.", name.name), concat!("احذف اسم النوع نفسه من الأسماء بعد «", wn!(ctx.like), "».")));
     }
     open.push(i);
     let (mut fields, mut methods): (Vec<Field>, Vec<Method>) = (Vec::new(), Vec::new());
     for p in &parents {
         let found = stmts.iter().position(|s| matches!(&s.kind, StmtKind::Type(t) if !t.of_enum && t.name.name == p.name));
         let Some(j) = found else {
-            return Err(bad(p.span, format!("لا يوجد نوع له حقول باسم «{}» في هذا الملف.", p.name), "عرّف النوع في الملف نفسه خارج أي كتلة."));
+            return Err(bad(p.span, format!("لم يُعثر على نوع باسم «{}» في هذا الملف.", p.name), "عرّف هذا النوع في الملف نفسه خارج أي كتلة، أو صحّح الاسم."));
         };
         resolve(stmts, j, open)?;
         let StmtKind::Type(parent) = &stmts[j].kind else { continue };
@@ -53,7 +53,7 @@ fn resolve(stmts: &mut [Stmt], i: usize, open: &mut Vec<usize>) -> Result<(), Di
                     let own = matches!(&stmts[i].kind, StmtKind::Type(t) if t.methods.iter().any(|x| x.def.name.name == m.def.name.name));
                     if !own {
                         let n = &methods[k].def.name.name;
-                        return Err(bad(p.span, format!("تأتي الدالة «{n}» من نوعين."), "اكتبها في نوعك لتحديد الدالة المقصودة."));
+                        return Err(bad(p.span, format!("الدالة «{n}» موجودة في نوعين، فلا يعرف نهج أيهما تقصد."), "اكتب الدالة داخل نوعك أنت، فيستعمل نهج دالتك."));
                     }
                 }
             }

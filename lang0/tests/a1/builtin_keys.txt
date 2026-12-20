@@ -31,11 +31,13 @@ GLOBAL:استبدل
 GLOBAL:اطبع
 GLOBAL:اعكس
 GLOBAL:تقريب
+GLOBAL:جزء
 GLOBAL:حرف_الرقم
 GLOBAL:حروف
 GLOBAL:رتّب
 GLOBAL:رقم_الحرف
 GLOBAL:صحيح
+GLOBAL:صغّر
 GLOBAL:ضع
 GLOBAL:طبّق
 GLOBAL:طول
@@ -45,6 +47,7 @@ GLOBAL:عنصر
 GLOBAL:قسّم
 GLOBAL:قيم
 GLOBAL:قيمة
+GLOBAL:كبّر
 GLOBAL:متوسط
 GLOBAL:مجموع
 GLOBAL:مرتبة

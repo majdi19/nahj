@@ -45,7 +45,10 @@ if (compiled.status !== 0) {
   // the common mistakes are told the way the Rust engine tells them (تشخيص.nahj, compiled by the same seed)
   const found = spawnSync(process.execPath, [runner, diagnoser, file], { env: clean, maxBuffer: 1 << 24 });
   const message = found.status === 0 ? found.stdout.toString("utf8") : "";
+  // the compiler stops with `أوقف "رسالة"`, which is a missing-key error whose key is the message: tell it as it is
+  const stopped = /لا يوجد مفتاح "([^"]+)" في القاموس/.exec(compiled.stderr.toString("utf8"));
   if (message) process.stderr.write(message.replace("FILE", () => args[0]));
+  else if (stopped) process.stderr.write("خطأ: " + stopped[1] + "\n");
   else process.stderr.write("خطأ: ما قدرت أترجم البرنامج، وما عرفت أحدد الغلط. راجع المسافات والأقواس والكلمات.\n");
   process.exit(1);
 }

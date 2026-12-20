@@ -154,7 +154,7 @@ fn resolve(dir: &Path, name: &str) -> Result<Option<PathBuf>, String> {
                 Some(f)
             }
             #[cfg(not(target_arch = "wasm32"))]
-            Some(Found::Empty) => return Err(format!("ملف الحزمة مفقود من مجلد «{name}».")),
+            Some(Found::Empty) => return Err(format!("لا يوجد في المجلد «{name}» الملف الذي يصف الحزمة. أنشئ ملف وصف الحزمة داخل هذا المجلد، أو تأكد أنك اخترت المجلد الصحيح.")),
             _ => None,
         })
     }
@@ -170,7 +170,7 @@ pub fn collect(main: &Path, sm: &mut SourceMap) -> Result<Vec<(String, String)>,
         Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
         _ => PathBuf::from("."),
     };
-    let name = main.file_name().ok_or_else(|| fail("هذا ليس اسم ملف.".into()))?.to_string_lossy().into_owned();
+    let name = main.file_name().ok_or_else(|| fail("الاسم الذي كتبته ليس اسم ملف صحيحًا. اكتب اسم الملف كاملًا كما هو بلا مسافات زائدة.".into()))?.to_string_lossy().into_owned();
     let mut files: Vec<(String, String)> = Vec::new();
     let mut todo = vec![(name, root.join(main.file_name().unwrap_or_default()))];
     while let Some((key, path)) = todo.pop() {

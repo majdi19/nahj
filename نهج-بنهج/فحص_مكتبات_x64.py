@@ -86,6 +86,12 @@ def main():
                     # «[LANG0_SEED=قيمة]» أو «[NAHJ_BIDI=قيمة]» بالعنوان: متغير البيئة للمحرك وللبرنامج
                     runenv = dict(env, **dict(re.findall(r"\[(LANG0_SEED|NAHJ_BIDI)=([^\]]*)\]", head)))
                     erc, eout, eerr = run([engine, src], tmp, runenv)
+                    # مترجم x64 ما بيطبع تنبيهات: تنبيهات المحرك (سطرها وأسطرها المزاحة) برّا المقارنة
+                    eerr = re.sub(r"(?m)^تنبيه \[R\d+\].*\n(?:  .*\n)*", "", eerr.replace("\r\n", "\n"))
+                    # الإصلاح الجاهز بآخر السطر الأول («؛ اكتب: ...» / «؛ الصيغة: ...») من المحرك فقط؛ مترجم x64 لسا بالنص القديم
+                    eerr = re.sub(r"(?m)^(خطأ \[X008\]: [^\n]*?)؛ (?:اكتب|الصيغة|المقبول)[^\n]*$", r"\1.", eerr)
+                    if "خطأ [X008]" in eerr:
+                        eerr = re.sub(r"(?m)^  مثال: [^\n]*\n?", "", eerr)
                     xrc, xout, xerr = run([os.path.join(tmp, exe)], tmp, runenv)
                     if re.search(r"خطأ \[P\d+\]", eerr):
                         problem = "المحرك نفسه رفض البرنامج: " + eerr.strip()[:200]

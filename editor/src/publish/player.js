@@ -204,9 +204,31 @@ halt.addEventListener('click', () => {
   kill(); setState('done'); state.ok = false; state.codes = ['stopped']; say('أُوقف البرنامج.');
 });
 
+// فك حمولة الواسم (publish.js: pack94): 94 حرفًا من ASCII المطبوع بلا «<»، كل 11 حرفًا = 9 بايت.
+function unpack94(text, n) {
+  const idx = new Uint8Array(128);
+  for (let c = 32, k = 0; c < 127; c++) if (c !== 60) idx[c] = k++;
+  const out = new Uint8Array(n), P6 = 94 ** 6;
+  let at = 0, to = 0;
+  for (; to + 9 <= n; to += 9) {
+    let a = 0, b = 0;
+    for (let j = 0; j < 5; j++) a = a * 94 + idx[text.charCodeAt(at++)];
+    for (let j = 0; j < 6; j++) b = b * 94 + idx[text.charCodeAt(at++)];
+    let v = BigInt(a) * BigInt(P6) + BigInt(b);
+    for (let j = 8; j >= 0; j--) { out[to + j] = Number(v & 255n); v >>= 8n; }
+  }
+  const r = n - to;
+  if (r) {
+    let k = 1; while (94n ** BigInt(k) < 256n ** BigInt(r)) k++;
+    let v = 0n; for (let j = 0; j < k; j++) v = v * 94n + BigInt(idx[text.charCodeAt(at++)]);
+    for (let j = r - 1; j >= 0; j--) { out[to + j] = Number(v & 255n); v >>= 8n; }
+  }
+  return out;
+}
+
 (async () => {
   try {
-    const packed = Uint8Array.from(atob($('nahj-wasm').textContent), (c) => c.charCodeAt(0));
+    const packed = unpack94($('nahj-wasm').textContent, +$('nahj-wasm').dataset.n);
     if (typeof DecompressionStream !== 'function') throw new Error('المتصفح قديم: حدّثه وافتح الصفحة من جديد.');
     wasm = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     workerURL = URL.createObjectURL(new Blob([$('nahj-worker').textContent], { type: 'text/javascript' }));

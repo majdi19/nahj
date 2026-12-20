@@ -66,6 +66,12 @@ fn len_arg<'e>(callee: &Expr, args: &'e [Arg]) -> Option<(&'static str, &'e Expr
 /// `عنصر N من X`: (N, X).
 fn item_args<'e>(callee: &Expr, args: &'e [Arg]) -> Option<(&'e Expr, &'e Expr)> {
     let ExprKind::Name(id) = &callee.kind else { return None };
+    if id.name == crate::parser::INDEX_FN {
+        return match args {
+            [x, n] => Some((&n.value, &x.value)),
+            _ => None,
+        };
+    }
     if id.name != w!(fn.item) {
         return None;
     }
@@ -658,7 +664,7 @@ fn prov_sort(e: &Expr, env: &HashMap<String, Sort>, glob: &Globals, ok: &SMap<bo
                     let (_, x) = len_arg(callee, args)?;
                     (literal_text_len(x).is_some() || sub(x)?.is_seq()).then_some(Sort::Int)
                 }
-                Res::Builtin(w!(fn.item)) => {
+                Res::Builtin(w!(fn.item) | crate::parser::INDEX_FN) => {
                     let (n, x) = item_args(callee, args)?;
                     (sub(n)? == Sort::Int && sub(x)? == Sort::List).then_some(Sort::Int)
                 }
@@ -910,7 +916,7 @@ impl<'a> Gen<'a> {
         match self.resolve(st, name) {
             Res::Local(i) => Ok(i),
             Res::Missing => unsup(sp, format!("المتغير «{name}» غير معرّف داخل الدالة (المتغيرات العامة غير مدعومة).")),
-            _ => unsup(sp, format!("قد يشير «{name}» إلى غير متغير محلي (متغير عام أو دالة أو نوع أو استيراد أو دالة مدمجة)، فلا يمكن الاعتماد عليه.")),
+            _ => unsup(sp, format!("الاسم «{name}» قد لا يكون متغيرًا محليًا، فلا يستطيع التحقق الاعتماد عليه. استخدم اسمًا جديدًا لمتغير معرّف داخل الدالة.")),
         }
     }
 
@@ -1113,12 +1119,12 @@ impl<'a> Gen<'a> {
             }
             StmtKind::Assign { target, value, .. } => {
                 let ExprKind::Name(id) = &target.kind else {
-                    return unsup(target.span, "الإسناد لحقول أو عناصر غير مدعوم بالمُتحقق.");
+                    return unsup(target.span, "لا يدعم التحقق تغيير قيمة حقل أو عنصر في قائمة. احسب القيمة في متغير عادي بدل تغيير الحقل أو العنصر.");
                 };
                 let i = self.local(&st, &id.name, target.span)?;
                 let t = self.tr(value, &mut st)?;
                 if t.sort != st.vars[i].sort {
-                    return unsup(value.span, "نوع القيمة المسندة مختلف عن نوع المتغير (رقم/منطقي).");
+                    return unsup(value.span, "لا يمكن إعطاء المتغير قيمة من نوع مختلف عن نوعه، فهو رقم أو قيمة منطقية. اكتب قيمة من نفس نوع المتغير.");
                 }
                 let smt = self.define(&mut st, &t, &id.name);
                 st.vars[i].smt = smt;
@@ -1145,7 +1151,7 @@ impl<'a> Gen<'a> {
                         }
                     }
                 }
-                unsup(e.span, concat!("هذه العبارة غير مدعومة في المُتحقق (فقط ", w!(kw.say), " واستدعاء الدوال المعرّفة)."))
+                unsup(e.span, concat!("هذا السطر لا يستطيع المُتحقق فهمه، فهو يقبل ", w!(kw.say), " واستدعاء الدوال المعرّفة فقط. احذف هذا السطر من الدالة أو انقله خارجها."))
             }
             StmtKind::If { branches, else_block } => self.exec_if(st, branches, else_block.as_deref()),
             StmtKind::While { .. } | StmtKind::For { .. } if self.bv.is_some() => {
@@ -1201,7 +1207,7 @@ impl<'a> Gen<'a> {
                 Ok(None)
             }
             StmtKind::Break | StmtKind::Continue => unsup(s.span, concat!("«", w!(kw.break), "» و«", w!(kw.continue), "» غير مدعومتين بالمُتحقق.")),
-            StmtKind::Fn(_) => unsup(s.span, "الدوال المتداخلة غير مدعومة بالمُتحقق."),
+            StmtKind::Fn(_) => unsup(s.span, "لا يمكن التحقق من دالة معرّفة داخل دالة أخرى. انقل الدالة الداخلية إلى خارج الدالة الأخرى ثم اطلب التحقق."),
             _ => unsup(s.span, "هذه العبارة غير مدعومة في المُتحقق."),
         }
     }
@@ -1462,7 +1468,7 @@ impl<'a> Gen<'a> {
                     if let Some((r, sort)) = &st.result {
                         return Ok(T { s: r.clone(), sort: *sort });
                     }
-                    return unsup(e.span, concat!("«", w!(ctx.result), "» لا تُستعمل إلا في «", w!(ctx.ensures), "» في مسار فيه «", w!(kw.return), "» بقيمة."));
+                    return unsup(e.span, concat!("لا تُستعمل «", w!(ctx.result), "» إلا داخل «", w!(ctx.ensures), "»، ولا بد أن تُرجع الدالة قيمة. اكتب «", w!(kw.return), "» مع قيمة في الدالة، واستعمل «", w!(ctx.result), "» في سطر «", w!(ctx.ensures), "» فقط."));
                 }
                 if let Res::Const(n) = self.resolve(st, &id.name) {
                     return Ok(T { s: self.lit(n, e.span)?, sort: Sort::Int });
@@ -1515,9 +1521,9 @@ impl<'a> Gen<'a> {
                         }
                         Ok(T { s: format!("(seq.len {})", a.s), sort: Sort::Int })
                     }
-                    Res::Builtin(w!(fn.item)) => {
+                    Res::Builtin(w!(fn.item) | crate::parser::INDEX_FN) => {
                         let Some((n, x)) = item_args(callee, args) else {
-                            return unsup(e.span, concat!("بالمُتحقق: «", w!(fn.item), " N ", w!(kw.from), " القائمة» فقط."));
+                            return unsup(e.span, concat!("بالتحقق تُقرأ عناصر القائمة بصيغة واحدة فقط: «", w!(fn.item), " N ", w!(kw.from), " القائمة». اكتب «", w!(fn.item), "» ثم رقم العنصر ثم «", w!(kw.from), "» ثم اسم القائمة."));
                         };
                         let n = self.tr_int(n, st)?;
                         let l = self.tr(x, st)?;
@@ -1525,37 +1531,37 @@ impl<'a> Gen<'a> {
                             return unsup(x.span, concat!("«", w!(fn.item), "» في المُتحقق تقرأ من قائمة أعداد صحيحة فقط."));
                         }
                         let len = format!("(seq.len {})", l.s);
-                        // 1..len from the start, -len..-1 from the end (X005 otherwise)
-                        let inside = format!("(or (and (>= {n} 1) (<= {n} {len})) (and (< {n} 0) (>= {n} (- {len}))))", n = n.s, len = len);
+                        // 1..len, counted from the start only (X005 otherwise: 0 and negative positions are errors)
+                        let inside = format!("(and (>= {n} 1) (<= {n} {len}))", n = n.s, len = len);
                         let v = st.clone();
                         self.emit(st, &v, VcKind::Index, e.span, e.span, None, inside.clone());
                         // past this read the position was inside (the running program stops otherwise)
                         st.facts.push(inside);
-                        Ok(T { s: format!("(seq.nth {} (ite (> {n} 0) (- {n} 1) (+ {len} {n})))", l.s, n = n.s, len = len), sort: Sort::Int })
+                        Ok(T { s: format!("(seq.nth {} (- {n} 1))", l.s, n = n.s), sort: Sort::Int })
                     }
                     Res::User(def) => self.call(st, def, args, e.span, true),
                     Res::Missing => unsup(e.span, format!("الدالة «{}» غير معروفة للمُتحقق (يدعم دوال الملف و«{fn_abs}» فقط).", id.name, fn_abs = w!(fn.abs))),
                     _ => unsup(
                         e.span,
-                        format!("قد يشير «{}» إلى غير دالة يدعمها المُتحقق (متغير أو دالة مدمجة أو نوع أو استيراد)، فلا يمكن الاعتماد عليه.", id.name),
+                        format!("الاسم «{}» قد لا يكون دالة معرّفة في ملفك، فلا يستطيع التحقق الاعتماد عليه. استدعِ دالة عرّفتها في الملف نفسه.", id.name),
                     ),
                 }
             }
-            ExprKind::List(_) if self.bv.is_some() => unsup(e.span, "القوائم غير مدعومة بقانون بعرض ثابت."),
+            ExprKind::List(_) if self.bv.is_some() => unsup(e.span, "لا يمكن استعمال القوائم في قانون له عرض بتات محدد. احذف القائمة من القانون، أو احذف العرض من سطر القانون."),
             ExprKind::List(xs) => {
                 let mut items = vec![];
                 for x in xs {
                     let t = self.tr(x, st)?;
                     if t.sort != Sort::Int {
-                        return unsup(x.span, "يجب أن تكون كل عناصر القائمة المكتوبة في المُتحقق أعدادًا صحيحة.");
+                        return unsup(x.span, "في القائمة المكتوبة عنصر ليس عددًا صحيحًا، والتحقق يقبل الأعداد الصحيحة فقط. اجعل كل عناصر القائمة أعدادًا صحيحة.");
                     }
                     items.push(t.s);
                 }
                 Ok(T { s: seq_term(&items), sort: Sort::List })
             }
             ExprKind::Cond { .. } => unsup(e.span, concat!("التعبير الشرطي (قيمة ", w!(kw.if), " شرط ", w!(kw.else), " قيمة) غير مدعوم حاليًا في المُتحقق. اكتبه جملة «", w!(kw.if), "».")),
-            ExprKind::Float(_) => unsup(e.span, "الأرقام العشرية غير مدعومة بالمُتحقق (فقط الأعداد الصحيحة)."),
-            _ => unsup(e.span, "هذه الصيغة غير مدعومة في المُتحقق (فقط الأعداد الصحيحة والمنطق)."),
+            ExprKind::Float(_) => unsup(e.span, "التحقق لا يقبل الأعداد العشرية مثل 2.5، بل الأعداد الصحيحة فقط. استبدل العدد العشري بعدد صحيح."),
+            _ => unsup(e.span, "هذا التعبير لا يستطيع المُتحقق فحصه، فهو يفحص الأعداد الصحيحة وصح وخطأ فقط. استعمل في العقد أعدادًا صحيحة وصح وخطأ وحدها."),
         }
     }
 
@@ -1577,7 +1583,7 @@ impl<'a> Gen<'a> {
                 // two lists of integers are equal when they have the same elements in the same order (like the running
                 // program); a text or a dictionary is only measured, so comparing one stays outside the proof
                 if a.sort == Sort::Coll || b.sort == Sort::Coll || a.sort.is_seq() != b.sort.is_seq() {
-                    return unsup(whole.span, "يقارن المُتحقق قوائم الأعداد فقط. مقارنة النصوص والقواميس كاملة غير مدعومة حاليًا.");
+                    return unsup(whole.span, "التحقق يقارن قوائم الأعداد فقط، ولا يقارن نصوصًا أو قواميس كاملة. قارن أجزاء بسيطة مثل طول النص أو عنصرًا من القائمة.");
                 }
                 if a.sort != b.sort {
                     return unsup(whole.span, "لا يمكنك مقارنة عدد بقيمة منطقية.");
@@ -1655,31 +1661,31 @@ impl<'a> Gen<'a> {
                         let s = if k == 1 { a.s.clone() } else { s };
                         Ok(T { s, sort: Sort::Int })
                     }
-                    _ => unsup(whole.span, "يجب أن يكون الأس في المُتحقق عددًا ثابتًا من 0 إلى 8."),
+                    _ => unsup(whole.span, "الأس في التحقق لا بد أن يكون عددًا مكتوبًا من 0 إلى 8، وليس متغيرًا. اكتب الأس عددًا ثابتًا، أو اضرب العدد بنفسه."),
                 }
             }
             Div => unsup(whole.span, "القسمة «/» تعطي عددًا عشريًا. استعمل «//» للقسمة الصحيحة."),
-            In => unsup(whole.span, concat!("«", w!(kw.within), "» غير مدعومة بالمُتحقق.")),
+            In => unsup(whole.span, concat!("«", w!(kw.within), "» لا يعرف المُتحقق كيف يفحصها. احذفها من الدالة التي تريد فحصها، أو اكتب الفحص بطريقة أخرى.")),
         }
     }
 
     /// A modular call: obligations from the callee's `يشترط`, assumptions from its `يضمن`.
     fn call(&mut self, st: &mut State, def: &'a FnDef, args: &[Arg], span: Span, need_result: bool) -> G<T> {
         if self.in_spec {
-            return unsup(span, concat!("استدعاء دوال المستخدم داخل شرط (", w!(ctx.requires), "/", w!(ctx.ensures), "/", w!(kw.const), " ", w!(ctx.loop), ") غير مدعوم."));
+            return unsup(span, concat!("لا يمكن استدعاء دالة كتبتها أنت داخل شرط من شروط «", w!(ctx.requires), "» أو «", w!(ctx.ensures), "» أو «", w!(kw.const), " ", w!(ctx.loop), "». اكتب الشرط بعمليات حسابية ومقارنات مباشرة."));
         }
         let name = def.name.name.as_str();
         let sig = self.sigs[name].clone();
         // the variable an `عدّل` call writes back to, checked BEFORE anything is evaluated
         let back = if writes_back(def) {
             let Some(ExprKind::Name(p)) = inout_arg(args).map(|a| &a.kind) else {
-                return unsup(span, format!("يجب أن يكون الوسيط الأول لـ«{name}» (دالة «{kw_modify}») متغيرًا من متغيرات الدالة ليتتبّعه المُتحقق.", kw_modify = w!(kw.modify)));
+                return unsup(span, format!("أول قيمة تعطيها للدالة «{name}» (وهي دالة «{kw_modify}») ليست متغيرًا من متغيرات الدالة. مرّر اسم متغير معرّف داخل الدالة بدل القيمة المكتوبة.", kw_modify = w!(kw.modify)));
             };
             let i = self.local(st, &p.name, p.span)?;
             if !self.inout_ok.get(name).copied().unwrap_or(false) {
                 return unsup(
                     span,
-                    format!("لا يضمن المُتحقق أن القيمة التي تعيدها «{name}» لـ«{}» عدد صحيح أو قيمة منطقية من نوعه نفسه، فلا يمكن تتبّعها.", p.name),
+                    format!("لا يستطيع التحقق أن القيمة التي تعيدها «{name}» لـ«{}» عدد صحيح أو صح/خطأ من النوع نفسه. اجعل الدالة تعيد دائمًا عددًا صحيحًا فقط، أو صح/خطأ فقط.", p.name),
                 );
             }
             Some(i)

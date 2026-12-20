@@ -22,7 +22,7 @@ pub static TABLE: &[(&str, Item)] = &[
 ];
 
 #[allow(dead_code)]
-pub(crate) const NO_BROWSER: &str = "غير متاح بالمتصفح";
+pub(crate) const NO_BROWSER: &str = "هذه الميزة غير متاحة عند تشغيل البرنامج في المتصفح";
 
 // ---------------------------------------------------------------- clock and zone
 
@@ -225,7 +225,7 @@ fn secs_arg(a: &[Value]) -> Result<i64, String> {
         Some(v) => {
             let f = num(v)?;
             if !f.is_finite() || f.abs() > 1e14 {
-                return Err("الوقت المعطى بعيد جدًا".into());
+                return Err("الوقت المعطى كبير جدًا، ولا يستطيع البرنامج التعامل معه. اكتب وقتًا أقرب إلى يومنا.".into());
             }
             Ok(f.floor() as i64)
         }
@@ -238,8 +238,11 @@ fn tm_from_value(v: &Value) -> Result<Tm, String> {
         return Err("يجب أن يكون وقت التفصيل قائمة من ٩ أعداد (مثل ناتج «محلي»)".into());
     }
     let n: Vec<i64> = l.iter().map(int).collect::<Result<_, _>>()?;
+    if !(1..=9999).contains(&n[0]) {
+        return Err("السنة خارج المدى المسموح. اجعل السنة بين 1 و9999.".into());
+    }
     if !(1..=12).contains(&n[1]) || n[2] < 1 || n[2] > days_in_month(n[0], n[1]) || !(0..24).contains(&n[3]) || !(0..60).contains(&n[4]) || !(0..62).contains(&n[5]) {
-        return Err("قيمة خارج المدى بوقت التفصيل (شهر أو يوم أو ساعة...)".into());
+        return Err("إحدى خانات الوقت خارج المدى المسموح، مثل الشهر أو اليوم أو الساعة. اجعل الشهر بين 1 و12 واليوم والساعة ضمن مداهما الصحيح.".into());
     }
     Ok(Tm { y: n[0], mo: n[1], d: n[2], h: n[3], mi: n[4], s: n[5], wd: weekday(days_from_civil(n[0], n[1], n[2])), yd: yday(n[0], n[1], n[2]) })
 }
@@ -322,7 +325,7 @@ pub(crate) fn format_tm(fmt: &str, y: i64, mo: i64, d: i64, h: i64, mi: i64, s: 
             out.push(c);
             continue;
         }
-        let Some(f) = it.next() else { return Err("ينتهي القالب بعلامة % ناقصة".into()) };
+        let Some(f) = it.next() else { return Err("انتهى القالب بعلامة % وحدها دون حرف بعدها. اكتب بعد % حرف الرمز المطلوب، أو اكتب %% إن أردت علامة % نفسها.".into()) };
         match f {
             'Y' => out.push_str(&format!("{y}")),
             'y' => out.push_str(&format!("{:02}", y.rem_euclid(100))),
@@ -348,7 +351,7 @@ pub(crate) fn format_tm(fmt: &str, y: i64, mo: i64, d: i64, h: i64, mi: i64, s: 
             'x' => out.push_str(&format!("{mo:02}/{d:02}/{:02}", y.rem_euclid(100))),
             'X' => out.push_str(&format!("{h:02}:{mi:02}:{s:02}")),
             '%' => out.push('%'),
-            o => return Err(format!("الرمز %{o} غير مدعوم في قالب التنسيق")),
+            o => return Err(format!("الرمز %{o} لا يُقبل في قالب التنسيق. استبدله برمز مدعوم في التنسيق، مثل %Y أو %m أو %d.")),
         }
     }
     Ok(out)
@@ -393,7 +396,7 @@ fn take_num(s: &mut &str, max: usize) -> Option<i64> {
 fn take_name(s: &mut &str, names: &[&str], short: bool) -> Option<i64> {
     for (i, n) in names.iter().enumerate() {
         let n = if short { &n[..3] } else { n };
-        if s.len() >= n.len() && s[..n.len()].eq_ignore_ascii_case(n) {
+        if s.get(..n.len()).map_or(false, |x| x.eq_ignore_ascii_case(n)) {
             *s = &s[n.len()..];
             return Some(i as i64);
         }
@@ -415,7 +418,7 @@ pub(crate) fn parse_tm(input: &str, fmt: &str) -> Result<Parsed, String> {
             s = s.strip_prefix(c).ok_or_else(bad)?;
             continue;
         }
-        let d = f.next().ok_or_else(|| "ينتهي القالب بعلامة % ناقصة".to_string())?;
+        let d = f.next().ok_or_else(|| "انتهى القالب بعلامة % وحدها دون حرف بعدها. اكتب بعد % حرف الرمز المطلوب، أو اكتب %% إن أردت علامة % نفسها.".to_string())?;
         match d {
             'Y' => p.y = Some(take_num(&mut s, 4).ok_or_else(bad)?),
             'y' => {
@@ -457,7 +460,7 @@ pub(crate) fn parse_tm(input: &str, fmt: &str) -> Result<Parsed, String> {
                 s = &s[2..];
             }
             '%' => s = s.strip_prefix('%').ok_or_else(bad)?,
-            o => return Err(format!("الرمز %{o} غير مدعوم في قالب التحليل")),
+            o => return Err(format!("الرمز %{o} لا يُقبل في قالب قراءة الوقت. استبدله برمز مدعوم في القراءة، مثل %Y أو %m أو %d.")),
         }
     }
     if !s.is_empty() {

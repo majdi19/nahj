@@ -135,7 +135,8 @@ try {
   let es = await errState();
   check('typo: the editor shows the message under the wrong line', es.titles.length === 1 && es.titles[0].includes('اطبعع'), JSON.stringify(es.titles));
   check('typo: the word is underlined and the line number is marked', es.waves >= 1 && es.errGutters.some((t) => t.trim() === String(TYPO_LINE)), JSON.stringify([es.waves, es.errGutters]));
-  check('typo: the output panel names the line, shows the code and the suggestion «اطبع»', es.items.length === 1 && es.items[0].includes('السطر ' + TYPO_LINE) && es.items[0].includes('هل تقصد') && es.items[0].includes('مثال:'), JSON.stringify(es.items));
+  check('typo: the output panel names the line, shows the code and the suggestion «اطبع»', es.items.length === 1 && es.items[0].includes('السطر ' + TYPO_LINE) && es.items[0].includes('هل تقصد') && es.items[0].includes('«اطبع»'), JSON.stringify(es.items)); // الاقتراح صار زر تصحيح بكبسة (بدل سطر «مثال:»)
+  check('typo: the suggestion is a button (one click fixes the word)', await ev(`[...document.querySelectorAll('#out .err-item button.fix-btn')].some((b) => b.textContent === '«اطبع»')`));
   check('typo: what came before the error was printed', es.out.includes('95') && es.out.includes('ممتاز'));
   await shot('learner-typo-dark-1280');
   await ev(`(() => { const v = window.__editor; v.focus(); v.dispatch({ selection: { anchor: 0 } }); })()`);

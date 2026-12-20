@@ -197,6 +197,9 @@ def build(vscode_modules):
             'Microsoft Visual C++ runtime with CPython (python/vcruntime140*.dll) | Microsoft Distributable Code | terms in python/LICENSE.txt',
             'Microsoft Visual C++ runtime with Z3 (z3/msvcp140.dll, z3/vcruntime140*.dll) | Microsoft Distributable Code',
             '  Redistributable files and terms: https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files',
+            'Microsoft Edge WebView2 Runtime (Evergreen Standalone Installer x64, embedded unmodified in setup.exe; run only when no WebView2 Runtime is installed) | Microsoft licence terms, presented by the installer itself | https://developer.microsoft.com/microsoft-edge/webview2/',
+            '  Redistribution terms: https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution',
+            '  Copyright (c) Microsoft Corporation. Microsoft and Edge are trademarks of Microsoft Corporation; no endorsement is implied. The installer is Authenticode-signed by Microsoft Corporation and is not modified.',
             '', '=' * 100, 'Z3 theorem prover (LICENSE.txt)', '=' * 100, z3]
     for title, filename in [('Expat 2.7.3 (MIT)', 'expat-2.7.3-LICENSE.txt'),
                             ('libmpdec 4.0.0 (BSD-2-Clause)', 'mpdecimal-4.0.0-COPYRIGHT.txt'),

@@ -13,6 +13,9 @@ pub mod config;
 #[cfg(all(feature = "contract-tests", not(target_arch = "wasm32")))]
 pub mod ctest;
 pub mod diag;
+/// The opt-in fast path (`--سريع`): types inferred, Rust emitted, `rustc -O`; the engine takes over when anything fails. Native only.
+#[cfg(all(feature = "fast", not(target_arch = "wasm32")))]
+pub mod fast;
 #[cfg(feature = "fmt")]
 pub mod fmt;
 pub mod interp;
@@ -96,6 +99,10 @@ pub fn run_source_with(sm: &mut SourceMap, file: FileId, io: &mut Io, use_vm: bo
 
 /// The warnings of a file that parses (none when it does not: the errors are the news then). See `lint`.
 pub fn warnings(sm: &SourceMap, file: FileId) -> Vec<Diagnostic> {
+    // the player of a published page shows errors only: the whole of `lint` stays out of its module (it has a size budget)
+    if cfg!(all(target_arch = "wasm32", feature = "lawha")) {
+        return vec![];
+    }
     let src = &sm.get(file).text;
     match parser::parse(src, file) {
         Ok(prog) => lint::warnings(&prog, src),

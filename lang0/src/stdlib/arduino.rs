@@ -221,7 +221,11 @@ fn a_analog(_it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
         (None, None) => return Err(sig(w!(lib.arduino.analog), &a, (1, 1), &[(wn!(kw.from), true)], span).unwrap_err()),
     };
     // the simulator has no real sensor: a fixed, repeatable reading
-    Ok(Value::Int(p * 100))
+    // الأعداد غير محدودة: ما فاض عن 64 بتًا يصير عددًا كبيرًا ولا يلتف
+    Ok(match p.checked_mul(100) {
+        Some(v) => Value::Int(v),
+        None => Value::from_big(num_bigint::BigInt::from(p) * 100),
+    })
 }
 
 fn a_every_moment(_it: &mut Interp<'_>, _a: Args, _span: Span) -> R<Value> {

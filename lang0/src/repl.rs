@@ -5,10 +5,12 @@
 //! Rules: a final expression prints its value (strings quoted); `ليكن`/`ثابت`/`عرّف`/`نوع`/`تعداد` print nothing.
 //! The program runs on the VM when it is the selected engine and can run it; the lines always use the tree interpreter.
 
+use crate::config::Kw;
 use crate::diag::Diagnostic;
 use crate::interp::{exec_session, SessionState};
 use crate::json::{diags_json, json_str};
 use crate::span::{FileId, SourceMap};
+use crate::value::{ClosureKind, Value};
 use crate::Io;
 
 #[derive(Default)]
@@ -70,10 +72,35 @@ impl Session {
         }
     }
 
+    /// The functions of the earlier lines with the prepositions of their headers, and the imported modules: the binding rule
+    /// reads a line as it reads the same line in a file.
+    fn binding_names(&self) -> (Vec<(String, u64)>, Vec<String>) {
+        let (mut functions, mut modules) = (vec![], vec![]);
+        for (name, b) in self.state.globals.borrow().iter() {
+            match &b.value {
+                Value::Func(c) => {
+                    if let ClosureKind::Def(d) = &c.kind {
+                        let mut slots = 0;
+                        for k in [Kw::From, Kw::To, Kw::With, Kw::On, Kw::In, Kw::At, Kw::About] {
+                            if d.params.iter().any(|p| p.prep.as_deref() == Some(crate::config::kw_spelling(k))) {
+                                slots |= crate::parser::bit(k);
+                            }
+                        }
+                        functions.push((crate::value::fold_name(name), slots));
+                    }
+                }
+                Value::Module(_) => modules.push(name.clone()),
+                _ => {}
+            }
+        }
+        (functions, modules)
+    }
+
     pub fn eval_line(&mut self, src: &str, io: &mut Io) -> EvalResult {
         let id = self.sm.add("نهج›", src.to_string());
         let known: Vec<String> = self.state.globals.borrow().keys().map(|k| k.to_string()).collect();
-        let prog = match crate::parser::parse_line(src, id, &known).and_then(|mut p| match crate::parser::define_in_session(&mut p, known) {
+        let (functions, modules) = self.binding_names();
+        let prog = match crate::parser::parse_line(src, id, &known, functions, modules).and_then(|mut p| match crate::parser::define_in_session(&mut p, known) {
             ds if ds.is_empty() => Ok(p),
             ds => Err(ds),
         }) {

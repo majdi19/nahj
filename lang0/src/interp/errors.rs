@@ -1,5 +1,6 @@
 //! Friendly Arabic diagnostics for runtime errors X001-X020.
 
+use super::fixes;
 use super::types::type_to_string;
 use super::*;
 
@@ -150,6 +151,26 @@ impl<'a> Interp<'a> {
         s.trim().to_string()
     }
 
+    /// The source line where `span` is the value of a preposition (`جمع 1 مع 2`): without the whole clause (`None`), or with another
+    /// preposition in place of the one written before the value.
+    fn line_with_clause(&self, span: Span, prep: Option<&str>) -> Option<String> {
+        let text = &self.sm.get(span.file).text;
+        let (s, e) = (span.start as usize, span.end as usize);
+        if s > e || e > text.len() || !text.is_char_boundary(s) || !text.is_char_boundary(e) {
+            return None;
+        }
+        let ls = text[..s].rfind('\n').map_or(0, |i| i + 1);
+        let le = text[e..].find('\n').map_or(text.len(), |i| e + i);
+        let before = text[ls..s].trim_end();
+        let (head, _written) = before.rsplit_once(' ')?;
+        let value = &text[s..e];
+        let line = match prep {
+            Some(p) => format!("{head} {p} {value}{}", &text[e..le]),
+            None => format!("{head}{}", &text[e..le]),
+        };
+        Some(line.trim().to_string())
+    }
+
     /// The source line holding `span` with the spanned text replaced.
     fn fix_line(&self, span: Span, replacement: &str) -> Option<String> {
         let text = &self.sm.get(span.file).text;
@@ -161,45 +182,6 @@ impl<'a> Interp<'a> {
         let le = text[e..].find('\n').map(|i| e + i).unwrap_or(text.len());
         let line = format!("{}{}{}", &text[ls..s], replacement, &text[e..le]);
         Some(line.trim().to_string())
-    }
-
-    /// Is the word just before `span` «من»?
-    fn follows_from(&self, span: Span) -> bool {
-        let text = &self.sm.get(span.file).text;
-        text.get(..span.start as usize).and_then(|t| t.split_whitespace().next_back()) == Some(w!(kw.from))
-    }
-
-    /// No example in the wasm of published pages (size).
-    #[cfg(feature = "lawha")]
-    fn parenthesize_items(&self, _: Span) -> Option<String> {
-        None
-    }
-
-    /// The line of `span` with every `عنصر I من N` between « + » put in parentheses. `None` unless every part is that,
-    /// a single word or a text (the first may start with anything else): no example is better than a wrong one.
-    #[cfg(not(feature = "lawha"))]
-    fn parenthesize_items(&self, span: Span) -> Option<String> {
-        let text = &self.sm.get(span.file).text;
-        let at = span.start as usize;
-        let start = text.get(..at)?.rfind('\n').map_or(0, |i| i + 1);
-        let line = text.get(start..)?.lines().next()?.trim();
-        if line.contains(['(', '[', '#']) {
-            return None;
-        }
-        let mut out = Vec::new();
-        for (i, part) in line.split(" + ").enumerate() {
-            let w: Vec<&str> = part.split(' ').collect();
-            let n = w.len();
-            if n >= 4 && w[n - 4] == w!(fn.item) && w[n - 2] == w!(kw.from) && (i == 0 || n == 4) {
-                let head: String = w[..n - 4].iter().flat_map(|x| [x, " "]).collect();
-                out.push(format!("{head}({})", w[n - 4..].join(" ")));
-            } else if !w.contains(&w!(kw.from)) && (i == 0 || n == 1 || (part.len() > 1 && part.starts_with('"') && part.find('"') == Some(0) && part[1..].find('"') == Some(part.len() - 2))) {
-                out.push(part.to_string());
-            } else {
-                return None;
-            }
-        }
-        Some(out.join(" + "))
     }
 
     fn visible_names(&self) -> Vec<String> {
@@ -216,16 +198,96 @@ impl<'a> Interp<'a> {
         v
     }
 
+    /// `أعد 5` at the start of a line (the word is undefined): the same line with `أرجع`.
+    fn return_word_fix(&self, span: Span, name: &str) -> Option<String> {
+        if name != crate::lexer::normalize_ident("أعد") && name != "أعد" {
+            return None;
+        }
+        let text = &self.sm.get(span.file).text;
+        let at = (span.start as usize).min(text.len());
+        let ls = text[..at].rfind('\n').map_or(0, |i| i + 1);
+        let le = text[at..].find('\n').map_or(text.len(), |i| at + i);
+        let rest = text.get(ls..le)?.trim().strip_prefix("أعد")?;
+        (rest.is_empty() || rest.starts_with(' ')).then(|| format!("{} {}", w!(kw.return), rest.trim()).trim().to_string())
+    }
+
+    /// The last touch on an error that leaves the run: a wrong-argument error of a built-in word (`bad_arg`, which knows no source)
+    /// gets the fix with the writer's own line in its first line, where the span says what was written.
+    pub(crate) fn sharpen(&self, mut d: Diagnostic) -> Diagnostic {
+        if d.code == "X008" && d.suggestion.is_none() {
+            return self.sharpen_call_shape(d);
+        }
+        if d.code != "X002" || d.suggestion.is_some() {
+            return d;
+        }
+        let Some(rest) = d.message.strip_prefix('«') else { return d };
+        let Some((fname, rest)) = rest.split_once("» تتطلب ") else { return d };
+        let Some((want, ty)) = rest.split_once("، والقيمة هنا من نوع ") else { return d };
+        let (ty, snippet) = (ty.trim_end_matches('.').to_string(), self.snip(d.span));
+        let fix = if fname == "عند الفشل" {
+            // the value cannot fail: the line without the clause
+            fixes::last_top_level(&snippet, &[" عند الفشل "]).map(|(at, _)| (snippet[..at].trim().to_string(), "بلا هذه العبارة، فالقيمة ليست نتيجة"))
+        } else if fname == w!(fn.item) && ty == w!(type.dict) {
+            snippet.strip_prefix(concat!(w!(fn.item), " ")).map(|r| (format!("{} {r}", w!(fn.value)), concat!("«", w!(fn.value), "» هي التي تقرأ من قاموس")))
+        } else {
+            None
+        };
+        if let Some((replacement, why)) = fix.filter(|(r, _)| !r.is_empty()) {
+            d.message = format!("«{fname}» تتطلب {want}، والقيمة هنا من نوع {ty}؛ اكتب: {replacement} ({why})");
+            if let Some(line) = self.fix_line(d.span, &replacement) {
+                d.suggestion = Some(line);
+            }
+        }
+        d
+    }
+
+    /// `sig` (the shape of a call to a built-in word) knows no source: the usage it prints in the explanation goes up to the first
+    /// line, and where the line can be mended with the writer's own words, the mended line.
+    fn sharpen_call_shape(&self, mut d: Diagnostic) -> Diagnostic {
+        let Some(usage) = d.help.clone().and_then(|h| h.strip_prefix("الصيغة: ").map(str::to_string)) else { return d };
+        let snippet = self.snip(d.span);
+        let msg = d.message.trim_end_matches('.').to_string();
+        let rest = msg.strip_prefix('«').and_then(|r| r.split_once('»'));
+        let (Some((fname, tail)), true) = (rest, !snippet.is_empty()) else { return d };
+        let tail = tail.trim();
+        // `F لا تقبل «P»` where F takes no preposition at all: the call without the clause
+        if let Some(prep) = tail.strip_prefix("لا تقبل «").and_then(|t| t.split_once('»')).map(|(p, _)| p.to_string()) {
+            let bare = usage.trim() == format!("{fname} قيمة") || usage.trim() == fname;
+            let cut = fixes::last_top_level(&snippet, &[&format!(" {prep} ")]).map(|(at, _)| snippet[..at].trim().to_string());
+            if let (true, Some(call)) = (bare, cut) {
+                d.message = format!("{msg}؛ اكتب: {call}");
+                if let Some(line) = self.fix_line(d.span, &call) {
+                    d.suggestion = Some(line);
+                }
+                return d;
+            }
+        }
+        // `F تتطلب «P» أيضًا`: the call and the word, with the blank to fill
+        if let Some(prep) = tail.strip_prefix("تتطلب «").and_then(|t| t.split_once('»')).map(|(p, _)| p.to_string()) {
+            d.message = format!("{msg}؛ اكتب: {snippet} {prep} …");
+            if let Some(line) = self.fix_line(d.span, &format!("{snippet} {prep} …")) {
+                d.suggestion = Some(line);
+            }
+            return d;
+        }
+        d.message = format!("{msg}؛ الصيغة: {usage}");
+        d
+    }
+
     pub fn x001(&self, name: &str, span: Span, assign: bool) -> Diagnostic {
         let names = self.visible_names();
         let mut d;
         let mut help: Vec<String> = Vec::new();
         let mut suggestion = None;
+        // the fix that goes into the first line, when the engine knows it
+        let mut promote: Option<String> = None;
         if self.variant_ambiguous(name) {
             d = Diagnostic::error("X001", span, format!("الاسم «{name}» موجود في أكثر من تعداد، ولا يمكن تحديد المقصود."));
             help.push(format!("اكتب اسم التعداد قبله مثل تعدادك.{name}"));
         } else {
-            d = if assign {
+            // `ضع 2 في ع` / `ع += 1` on a name nobody defined: the line that defines it
+            let declare = self.declaration_line(span, name);
+            d = if assign || declare.is_some() {
                 Diagnostic::error("X001", span, format!("لم تعرّف «{name}» قبل إسناد قيمة إليه."))
             } else {
                 Diagnostic::error("X001", span, format!("الاسم «{name}» غير معرّف."))
@@ -257,26 +319,150 @@ impl<'a> Interp<'a> {
                     help.push(format!(
                         "افصل الحرف «{kw_and}» (AND) بمسافات عن الكلمة التي تليه، هكذا «{kw_and} {rest}».", kw_and = w!(kw.and)));
                     suggestion = self.fix_line(span, &format!("{} {rest}", w!(kw.and)));
+                    promote = Some(format!("اكتب: {} {rest}", w!(kw.and)));
                 }
+            }
+            // `لكل ي في مدى(ن)`: Nahj counts with `من ... إلى`
+            if matches!(name, "مدى" | "range") {
+                let (line, fix) = self.range_loop(span);
+                // the bridge of `range` already says how to count; it stays as it is
+                if !has_english {
+                    help.clear();
+                    help.push(format!("لا توجد دالة «{name}» في نهج. للعدّ اكتب: {fix}"));
+                }
+                suggestion = line.or(Some(fix.clone()));
+                promote = Some(format!("اكتب: {fix}"));
             }
             if let Some(line) = closed_block_definition(text, span.start as usize, name) {
                 help = vec![format!(
                     "عرف «{name}» في السطر {line} داخل كتلة مزاحة، وهو ينتهي بانتهائها. عرفه قبل الكتلة (مثلا: {name} = 0) ثم غير قيمته داخلها."
                 )];
                 suggestion = Some(format!("{name} = 0"));
+                promote = Some(format!("اكتب: {name} = 0 قبل الكتلة التي في السطر {line}"));
+            } else if let Some(fix) = self.return_word_fix(span, name) {
+                help = vec![format!("قصدك «{}»؟ اكتب: {fix}", w!(kw.return))];
+                promote = Some(format!("اكتب: {fix}"));
+                suggestion = Some(fix);
             } else if name == "انتهى" && self.fix_line(span, name).as_deref() == Some(name) {
                 // a word used to close a block
                 help = vec!["لا تُغلق الكتلة بكلمة، بل تنتهي برجوع الإزاحة. احذف هذا السطر.".into()];
                 suggestion = None;
+            } else if let Some(line) = declare.filter(|_| !has_english) {
+                help.push(format!("لتعريف متغير جديد اكتب: {line}"));
+                promote = Some(format!("اكتب: {line}"));
+                suggestion = Some(line);
             } else if assign && !has_english {
                 help.push(format!("عرّف المتغير أولًا بـ«{kw}» هكذا {kw} {name} = ...", kw = w!(kw.let)));
             } else if help.is_empty() {
                 help.push(concat!("ربما لم تعرّف الاسم أو أخطأت في كتابته. عرّفه بـ«", w!(kw.let), "» قبل استعماله.").into());
+                // no name is close to it, so it is not a slip of spelling: it was never given a value before this line
+                // (a call `foo(...)` wants a function, not a value, so it keeps the plain message)
+                if !text[(span.end as usize).min(text.len())..].starts_with('(') {
+                    promote = Some(format!("اكتب قبل هذا السطر: {} {name} = ...", w!(kw.let)));
+                }
             }
+        }
+        if let Some(fix) = promote {
+            d.message = format!("{}؛ {fix}", d.message.trim_end_matches('.'));
         }
         d = d.with_help(help.join(" "));
         if let Some(s) = suggestion {
             d = d.with_suggestion(s);
+        }
+        d
+    }
+
+    /// `لكل ي في مدى(ن)` at `span`: the whole line written with `من ... إلى` (when the line is such a loop), and the loop header
+    /// the writer's names would make (`لكل ي من 1 إلى ن`).
+    #[cold]
+    fn range_loop(&self, span: Span) -> (Option<String>, String) {
+        let generic = format!("{} ي {} 1 {} ن", w!(kw.for), w!(kw.from), w!(kw.to));
+        let text = &self.sm.get(span.file).text;
+        let at = (span.start as usize).min(text.len());
+        let ls = text[..at].rfind('\n').map_or(0, |i| i + 1);
+        let le = text[at..].find('\n').map_or(text.len(), |i| at + i);
+        let line = text[ls..le].trim();
+        let Some(rest) = line.strip_prefix(concat!(w!(kw.for), " ")) else { return (None, generic) };
+        let Some((var, rest)) = rest.split_once(' ') else { return (None, generic) };
+        let Some(rest) = rest.trim_start().strip_prefix(w!(kw.in)).map(str::trim_start) else { return (None, generic) };
+        let Some(open) = rest.find('(') else { return (None, generic) };
+        let Some(inner) = rest[open + 1..].strip_suffix(')') else { return (None, generic) };
+        let mut depth = 0i32;
+        let mut parts: Vec<&str> = vec![];
+        let mut from = 0;
+        for (i, c) in inner.char_indices() {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth -= 1,
+                '،' | ',' if depth == 0 => {
+                    parts.push(inner[from..i].trim());
+                    from = i + c.len_utf8();
+                }
+                _ => {}
+            }
+        }
+        parts.push(inner[from..].trim());
+        let header = match parts.as_slice() {
+            [n] if !n.is_empty() => format!("{} {var} {} 1 {} {n}", w!(kw.for), w!(kw.from), w!(kw.to)),
+            [a, b] if !a.is_empty() && !b.is_empty() => format!("{} {var} {} {a} {} {b} - 1", w!(kw.for), w!(kw.from), w!(kw.to)),
+            _ => return (None, generic),
+        };
+        (Some(header.clone()), header)
+    }
+
+    /// The line that defines `name` when the line at `span` writes a value into it (`ضع 2 في ع`, `ع = 2`, `ع += 1`):
+    /// `ليكن ع = 2`, with the writer's own value.
+    fn declaration_line(&self, span: Span, name: &str) -> Option<String> {
+        let text = &self.sm.get(span.file).text;
+        let at = (span.start as usize).min(text.len());
+        let ls = text[..at].rfind('\n').map_or(0, |i| i + 1);
+        let le = text[at..].find('\n').map_or(text.len(), |i| at + i);
+        let line = text.get(ls..le)?.trim();
+        let let_ = w!(kw.let);
+        let put = concat!(w!(fn.put), " ");
+        if let Some(rest) = line.strip_prefix(put) {
+            // `ضع VALUE في NAME`
+            let value = rest.strip_suffix(name)?.trim_end().strip_suffix(w!(kw.in))?.trim();
+            return (!value.is_empty() && !value.contains(name)).then(|| format!("{let_} {name} = {value}"));
+        }
+        let rest = line.strip_prefix(name)?.trim_start();
+        if let Some(value) = rest.strip_prefix('=').filter(|v| !v.starts_with('=')) {
+            let value = value.trim();
+            return (!value.is_empty() && !value.contains(name)).then(|| format!("{let_} {name} = {value}"));
+        }
+        // `ع += 1`: the first value is up to the writer
+        ["+=", "-=", "*=", "/=", "%="].iter().any(|op| rest.starts_with(op)).then(|| format!("{let_} {name} = 0"))
+    }
+
+    /// `ضع 5 في علامة طالب` where the place is not a plain variable and holds no list, dictionary or buffer (`ضع 5 في ع` on a
+    /// plain variable is `ع = 5`, decision 12): the line that changes its value, with the writer's own names.
+    #[cold]
+    pub fn x008_put_plain(&self, span: Span) -> Diagnostic {
+        let text = &self.sm.get(span.file).text;
+        let at = (span.start as usize).min(text.len());
+        let ls = text[..at].rfind('\n').map_or(0, |i| i + 1);
+        let le = text[at..].find('\n').map_or(text.len(), |i| at + i);
+        let line = text.get(ls..le).map_or("", str::trim);
+        let parts = line.strip_prefix(concat!(w!(fn.put), " ")).and_then(|r| r.rsplit_once(concat!(" ", w!(kw.in), " ")));
+        // the fix is in the header line (the first line is the one that gets read)
+        let (msg, help, fix) = match parts.filter(|(v, p)| !v.trim().is_empty() && !p.trim().is_empty() && !p.contains(concat!(" ", w!(kw.at), " "))) {
+            Some((v, p)) => {
+                let fix = format!("{} = {}", p.trim(), v.trim());
+                (
+                    format!("لتغيير قيمة «{}» اكتب: {fix} («{}» بلا «{}» تغيّر متغيرًا عاديًا فقط)", p.trim(), w!(fn.put), w!(kw.at)),
+                    format!("«{}» بلا «{}» تغيّر متغيرًا عاديًا، و«{}» ليس متغيرًا عاديًا ولا قائمة ولا قاموسًا. لتغيير قيمته اكتب: {fix}. ولوضع قيمة في قائمة أو قاموس اكتب «{}».", w!(fn.put), w!(kw.at), p.trim(), w!(kw.at)),
+                    Some(fix),
+                )
+            }
+            None => (
+                format!("لتغيير قيمة هذا المكان اكتب: مكان = قيمة («{}» بلا «{}» تغيّر متغيرًا عاديًا فقط)", w!(fn.put), w!(kw.at)),
+                format!("«{}» بلا «{}» تغيّر متغيرًا عاديًا، وهذا المكان ليس متغيرًا عاديًا ولا قائمة ولا قاموسًا. لتغيير قيمته اكتب: مكان = قيمة. ولوضع قيمة في قائمة أو قاموس اكتب «{}».", w!(fn.put), w!(kw.at), w!(kw.at)),
+                None,
+            ),
+        };
+        let mut d = Diagnostic::error("X008", span, msg).with_help(help);
+        if let Some(fix) = fix {
+            d = d.with_suggestion(fix);
         }
         d
     }
@@ -310,15 +496,26 @@ impl<'a> Interp<'a> {
                     help_fix = format!("حوّل القيمة إلى نص بـ نص {l} + {r}");
                     sugg = format!("نص {l} + {r}");
                 }
-                let mut help = format!("تجمع «+» نصين أو عددين فقط. {help_fix}");
-                let mut line = self.fix_line(span, &sugg);
-                // «من» takes everything after it, so the «+» ran inside its operand: `عنصر 1 من أسماء + "|"`
-                if matches!(a, Value::List(_) | Value::Dict(_)) && self.follows_from(ls) {
-                    help = concat!("تأخذ «", w!(kw.from), "» كل ما بعدها، فدخلت «+» ضمنه. ضع ما قبل «+» بين قوسين.").into();
-                    line = self.parenthesize_items(ls);
-                }
+                let help = format!("تجمع «+» نصين أو عددين فقط. {help_fix}");
+                let line = self.fix_line(span, &sugg);
+                let msg = format!("{}؛ اكتب: {sugg}", msg.trim_end_matches('.'));
                 let mut d = Diagnostic::error("X002", span, msg).with_help(help);
                 if let Some(line) = line {
+                    d = d.with_suggestion(line);
+                }
+                d
+            }
+            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::IntDiv | BinOp::Mod | BinOp::Pow
+                if matches!(a, Value::Enum(e) if e.info.builtin) && self.wrapped_operation(span, ls, rs).is_some() =>
+            {
+                let (word, fix) = self.wrapped_operation(span, ls, rs).unwrap_or_default();
+                let mut d = Diagnostic::error(
+                    "X002",
+                    span,
+                    format!("لا يمكنك استعمال «{sym}» بين {ta} و{tb}: «{word}» تأخذ ما يليها مباشرة؛ اكتب: {fix}"),
+                )
+                .with_help(format!("«{word} ...» نفسها نتيجة، فلا تُجرى عليها العمليات الحسابية. ضع العملية كلها داخل أقواس بعد «{word}»."));
+                if let Some(line) = self.fix_line(span, &fix) {
                     d = d.with_suggestion(line);
                 }
                 d
@@ -345,6 +542,16 @@ impl<'a> Interp<'a> {
                 d
             }
         }
+    }
+
+    /// `نجاح س // ص` is `(نجاح س) // ص`: the word that wraps (`نجاح`) and the line the writer meant, `نجاح (س // ص)`.
+    #[cold]
+    fn wrapped_operation(&self, span: Span, ls: Span, rs: Span) -> Option<(String, String)> {
+        let (whole, left, right) = (self.snip(span), self.snip(ls), self.snip(rs));
+        let (word, rest) = left.split_once(' ')?;
+        let rest = rest.trim();
+        let between = whole.strip_prefix(left.as_str())?.strip_suffix(right.as_str())?.trim();
+        (!rest.is_empty() && !right.is_empty() && !between.is_empty() && fixes::plain_name(word)).then(|| (word.to_string(), format!("{word} ({rest} {between} {right})")))
     }
 
     /// A comparison of a text the user typed at `اسأل` with a number: (the answer, the number as shown).
@@ -382,13 +589,13 @@ impl<'a> Interp<'a> {
     }
 
     pub fn x002_index_target(&self, span: Span, v: &Value) -> Diagnostic {
-        Diagnostic::error("X002", span, format!("لا يمكنك استعمال [ ] مع قيمة نوعها {}.", v.type_name()))
-            .with_help("تُستعمل الأقواس المربعة مع القوائم والنصوص والقواميس فقط.")
+        Diagnostic::error("X002", span, format!("لا يمكن استعمال [ ] مع قيمة نوعها {}.", v.type_name()))
+            .with_help(concat!("استعمل «", w!(fn.item), "» لقراءة عنصر من قائمة أو نص، و«", w!(fn.value), "» لقراءة قيمة من قاموس."))
     }
 
     pub fn x002_index_kind(&self, span: Span, v: &Value) -> Diagnostic {
-        Diagnostic::error("X002", span, format!("يجب أن يكون موقع العنصر عددًا صحيحًا، وهو هنا {}.", v.type_name()))
-            .with_help(concat!("المواقع أعداد صحيحة تبدأ من ٠، مثل ق[٠]. حوّل العدد العشري بـ ", w!(fn.int), "(...)."))
+        Diagnostic::error("X002", span, format!("موقع العنصر يجب أن يكون عددًا صحيحًا، وهو هنا {}.", v.type_name()))
+            .with_help(concat!("حوّل العدد إلى صحيح بكلمة «", w!(fn.int), "»، وتذكر أن المواقع تبدأ من 1."))
     }
 
     pub fn x002_str_assign(&self, span: Span) -> Diagnostic {
@@ -402,8 +609,8 @@ impl<'a> Interp<'a> {
     }
 
     pub fn x002_range(&self, span: Span, v: &Value) -> Diagnostic {
-        Diagnostic::error("X002", span, format!("تتطلب «مدى» أعدادًا صحيحة، والقيمة هنا {}.", v.type_name()))
-            .with_help(concat!("اكتب مدى(١٠) أو مدى(١، ١٠) أو مدى(٠، ١٠، ٢). حوّل العدد العشري بـ ", w!(fn.int), "(...)."))
+        Diagnostic::error("X002", span, format!("هذه الكلمة تحتاج أعدادًا صحيحة، لكن القيمة هنا من نوع {}.", v.type_name()))
+            .with_help(concat!("حوّل العدد العشري إلى صحيح بكلمة «", w!(fn.int), "» قبل استعماله."))
     }
 
     pub fn x002_try(&self, span: Span, v: &Value) -> Diagnostic {
@@ -412,30 +619,169 @@ impl<'a> Interp<'a> {
     }
 
     pub fn x003(&self, span: Span) -> Diagnostic {
-        Diagnostic::error("X003", span, "لا يمكنك القسمة على صفر.")
-            .with_help(concat!("المقسوم عليه صفر. افحصه قبل القسمة هكذا ", w!(kw.if), " ب != 0 ", w!(kw.then_say), " أ / ب"))
+        let snippet = self.snip(span);
+        // the divisor as the writer wrote it: what follows the last division sign outside brackets
+        let word = concat!(" ", w!(ctx.div), " ");
+        let ops = ["//", "/", "%", word];
+        let divisor = fixes::last_top_level(&snippet, &ops).map(|(at, op)| snippet[at + op.len()..].trim().to_string()).filter(|d| !d.is_empty());
+        let guard = |d: &str| format!("{} {} != 0", w!(kw.if), fixes::unparen(d));
+        let literal_zero = |d: &str| fixes::replace_number(d, 0, "1").is_some() && fixes::unparen(d).chars().all(|c| matches!(c, '0' | '٠' | '۰'));
+        let (msg, help) = match divisor.as_deref() {
+            Some(d) if literal_zero(d) => (
+                format!("لا يمكنك القسمة على صفر: المقسوم عليه في «{snippet}» هو 0 نفسه؛ اكتب عددًا غير صفر مكان 0"),
+                concat!("المقسوم عليه صفر. افحصه قبل القسمة هكذا ", w!(kw.if), " ب != 0 ", w!(kw.then_say), " أ / ب").to_string(),
+            ),
+            Some(d) => (
+                format!("لا يمكنك القسمة على صفر: «{}» يساوي 0 هنا؛ اكتب قبل القسمة: {}", fixes::unparen(d), guard(d)),
+                concat!("المقسوم عليه صفر. افحصه قبل القسمة هكذا ", w!(kw.if), " ب != 0 ", w!(kw.then_say), " أ / ب").to_string(),
+            ),
+            None => ("لا يمكنك القسمة على صفر.".to_string(), concat!("المقسوم عليه صفر. افحصه قبل القسمة هكذا ", w!(kw.if), " ب != 0 ", w!(kw.then_say), " أ / ب").to_string()),
+        };
+        Diagnostic::error("X003", span, msg).with_help(help)
     }
 
     pub fn x004(&self, span: Span) -> Diagnostic {
         overflow_diag(span)
     }
 
-    pub fn x005(&self, span: Span, i: i64, len: usize, what: &str) -> Diagnostic {
-        let d = Diagnostic::error("X005", span, format!("الموقع {} خارج حدود {what} (عدد العناصر {}).", fmt_int(i), fmt_int(len as i64)));
-        if len == 0 {
-            d.with_help(format!("لا مواقع في {what} لعدم وجود عناصر."))
-        } else {
-            d.with_help(format!(
-                "تبدأ المواقع من {}، وآخر موقع صالح هو {}.",
-                fmt_int(1),
-                fmt_int(len as i64)
-            ))
+    /// `جزء من س من أ إلى ب` with a range that does not fit the sequence of `len` items: the message says what is wrong in the
+    /// first line, with the ready fix (the writer's own line with the numbers put right when they are written as numbers).
+    pub fn x005_slice(&self, span: Span, lo: i64, hi: i64, len: usize, what: &str) -> Diagnostic {
+        let n = len as i64;
+        let head = format!("المدى {} {} {} {} خارج حدود {what} (عدد العناصر {})", w!(kw.from), fmt_int(lo), w!(kw.to), fmt_int(hi), fmt_int(n));
+        // the range to write instead: both ends inside 1..=len, in order (an end before the start was written the wrong way round)
+        let swapped = lo > hi + 1 && lo >= 1 && hi >= 0;
+        let (a, b) = if swapped { (hi.max(1), lo) } else { (lo, hi) };
+        let (a, b) = (a.clamp(1, n + 1), b.clamp(0, n));
+        let (a, b) = if b < a - 1 { (a.min(b + 1), b) } else { (a, b) };
+        let snippet = self.snip(span);
+        let sp = format!(" {} ", w!(kw.from));
+        let to = format!(" {} ", w!(kw.to));
+        // `جزء من س` / `من أ` / `ب` of the writer's line
+        let parts = fixes::last_top_level(&snippet, &[to.as_str()]).and_then(|(at, _)| {
+            let (left, end) = (&snippet[..at], snippet[at + to.len()..].trim());
+            fixes::last_top_level(left, &[sp.as_str()]).map(|(k, _)| (left[..k].trim().to_string(), left[k + sp.len()..].trim().to_string(), end.to_string()))
+        });
+        let mut fix = snippet.clone();
+        let mut done = !swapped;
+        for (old, new) in [(lo, a), (hi, b)].into_iter().filter(|_| !swapped) {
+            if old != new {
+                match fixes::replace_number(&fix, old.unsigned_abs(), &fmt_int(new)).filter(|_| old >= 0) {
+                    Some(f) => fix = f,
+                    None => done = false,
+                }
+            }
         }
+        if !done || !snippet.starts_with(w!(fn.slice)) {
+            fix = match (&parts, swapped) {
+                (Some((head, start, end)), true) => format!("{head}{sp}{end}{to}{start}"),
+                (Some((head, _, _)), false) => format!("{head}{sp}{}{to}{}", fmt_int(a), fmt_int(b)),
+                (None, _) => format!("{} {} س {} {} {} {}", w!(fn.slice), w!(kw.from), w!(kw.from), fmt_int(a), w!(kw.to), fmt_int(b)),
+            };
+        }
+        let (why, help) = if len == 0 {
+            (format!("{what} فارغة، فلا مواقع فيها؛ المدى الفارغ هو من 1 إلى 0"), format!("لا مواقع في {what} لعدم وجود عناصر. افحص عدد عناصرها قبل أن تقطع منها."))
+        } else if lo < 0 || hi < 0 {
+            ("لا عدّ من الآخر بالسالب".to_string(), format!("لا عدّ من الآخر بالسالب، فالمواقع من 1 إلى {}.", fmt_int(n)))
+        } else if lo == 0 {
+            ("القوائم تبدأ من 1".to_string(), format!("العد بنهج من 1، والمدى شامل الطرفين: من 1 إلى {}.", fmt_int(n)))
+        } else if lo > hi + 1 {
+            ("بداية المدى بعد نهايته".to_string(), "اكتب البداية أولًا ثم النهاية، والمدى شامل الطرفين.".to_string())
+        } else {
+            (format!("آخر موقع هو {}", fmt_int(n)), format!("تبدأ المواقع من 1، وآخر موقع صالح هو {}.", fmt_int(n)))
+        };
+        let mut d = Diagnostic::error("X005", span, format!("{head}: {why}؛ اكتب: {fix}")).with_help(help);
+        if let Some(line) = self.fix_line(span, &fix) {
+            d = d.with_suggestion(line);
+        }
+        d
+    }
+
+    pub fn x005(&self, span: Span, i: i64, len: usize, what: &str) -> Diagnostic {
+        let head = format!("الموقع {} خارج حدود {what} (عدد العناصر {})", fmt_int(i), fmt_int(len as i64));
+        let found = self.indexed_name_found(span);
+        let (name, brackets) = found.clone().unwrap_or_else(|| ("س".into(), self.snip(span).contains('[')));
+        let last = if brackets { format!("{name}[{} {name}]", w!(fn.len)) } else { format!("{} ({} {name}) {} {name}", w!(fn.item), w!(fn.len), w!(kw.from)) };
+        let snippet = self.snip(span);
+        // the writer's own expression with the position put right, when it is written as a number
+        let literal = |to: u64| fixes::replace_number(&snippet, i.unsigned_abs(), &fmt_int(to as i64));
+        // a whole new reading is only offered where the span IS the reading (`عنصر ي من ق`, `ق[ي]`), not a statement around it
+        let reading = snippet.starts_with(w!(fn.item)) || (brackets && found.is_some());
+        let (msg, help, fix) = if len == 0 {
+            let guard = found.as_ref().map(|_| format!("{} ({} {name}) > 0", w!(kw.if), w!(fn.len)));
+            (
+                format!("{head}: {what} فارغة، فلا موقع فيها{}", guard.map_or(String::new(), |g| format!("؛ اكتب قبل القراءة: {g}"))),
+                format!("لا مواقع في {what} لعدم وجود عناصر. افحص عدد عناصرها قبل أن تقرأ منها."),
+                None,
+            )
+        } else if i == 0 {
+            // the decision on counting (نهج 0.2): from 1, no position 0, no wrap-around from the end
+            let fix = literal(1).or_else(|| reading.then(|| if brackets { format!("{name}[1]") } else { format!("{} 1 {} {name}", w!(fn.item), w!(kw.from)) }));
+            let tail = fix.as_ref().map_or(String::new(), |f| format!("؛ اكتب: {f}"));
+            let first_d = if brackets { format!("{name}[1]") } else { format!("{} 1 {} {name}", w!(fn.item), w!(kw.from)) };
+            let help = format!("العد بنهج من 1: الأول {first_d}، والآخر {last}.");
+            (format!("{head}: القوائم تبدأ من 1{tail}"), help, fix)
+        } else if i < 0 {
+            let k = i.unsigned_abs();
+            let at = if k == 1 { format!("{} {name}", w!(fn.len)) } else { format!("{} {name} - {}", w!(fn.len), fmt_int(k as i64 - 1)) };
+            let fix = reading.then(|| if brackets { format!("{name}[{at}]") } else { format!("{} ({at}) {} {name}", w!(fn.item), w!(kw.from)) });
+            let tail = fix.as_ref().map_or(String::new(), |f| format!("؛ اكتب: {f}"));
+            (format!("{head}: لا عدّ من الآخر بالسالب{tail}"), format!("لا عدّ من الآخر بالسالب، فالمواقع من 1 إلى عدد العناصر. للآخر اكتب {last}."), fix)
+        } else {
+            let fix = literal(len as u64).or_else(|| reading.then(|| last.clone()));
+            let tail = match &fix {
+                Some(f) => format!("آخر موقع هو {}؛ اكتب: {f}", fmt_int(len as i64)),
+                None => format!("المواقع من 1 إلى {}", fmt_int(len as i64)),
+            };
+            (format!("{head}: {tail}"), format!("تبدأ المواقع من {}، وآخر موقع صالح هو {}.", fmt_int(1), fmt_int(len as i64)), fix)
+        };
+        let mut d = Diagnostic::error("X005", span, msg).with_help(help);
+        if let Some(line) = fix.and_then(|f| self.fix_line(span, &f)) {
+            d = d.with_suggestion(line);
+        }
+        d
+    }
+
+    /// The name of the list in the expression at `span` (`س[ي]`, `عنصر ي من س`) and whether it is written with brackets;
+    /// `None` when the text does not say.
+    fn indexed_name_found(&self, span: Span) -> Option<(String, bool)> {
+        let text = &self.sm.get(span.file).text;
+        let t = text.get(span.start as usize..span.end as usize)?;
+        let ident = |n: &str| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '_');
+        if let Some(i) = t.find('[') {
+            let head = &t[..i];
+            if ident(head) {
+                return Some((head.to_string(), true));
+            }
+        }
+        if let Some(i) = t.rfind(concat!(" ", w!(kw.from), " ")) {
+            let tail = t[i..].trim_start_matches(' ').trim_start_matches(w!(kw.from)).trim();
+            if ident(tail) {
+                return Some((tail.to_string(), false));
+            }
+        }
+        None
     }
 
     pub fn x006(&self, span: Span, key: &Value) -> Diagnostic {
-        Diagnostic::error("X006", span, format!("لا يوجد مفتاح {} في القاموس.", short(key)))
-            .with_help(concat!("تحقّق من وجود المفتاح أولًا هكذا ", w!(fn.contains), " ق ", w!(kw.on), " م"))
+        let generic = concat!("تحقّق من وجود المفتاح أولًا هكذا ", w!(fn.contains), " ق ", w!(kw.on), " م");
+        let head = format!("لا يوجد مفتاح {} في القاموس", short(key));
+        let snippet = self.snip(span);
+        // the key as the writer wrote it: between the word and the last «من» (`قيمة "ب" من د`), or inside the brackets (`د["ب"]`)
+        let written = snippet
+            .strip_prefix(concat!(w!(fn.value), " "))
+            .or_else(|| snippet.strip_prefix(concat!(w!(fn.remove), " ")))
+            .and_then(|r| r.rfind(concat!(" ", w!(kw.from), " ")).map(|i| r[..i].trim().to_string()))
+            .or_else(|| snippet.split_once('[').and_then(|(_, r)| r.strip_suffix(']')).map(|k| k.trim().to_string()))
+            .filter(|k| !k.is_empty());
+        match (self.indexed_name_found(span), written) {
+            (Some((name, _)), Some(k)) => {
+                let guard = format!("{} {} {name} {} {k}", w!(kw.if), w!(fn.contains), w!(kw.on));
+                Diagnostic::error("X006", span, format!("{head}؛ اكتب قبل هذا السطر: {guard}"))
+                    .with_help(format!("«{name}» ليس فيه المفتاح {k}. تحقّق من وجوده أولًا ثم اقرأ قيمته، أو أضفه إلى القاموس قبل القراءة."))
+            }
+            _ => Diagnostic::error("X006", span, head).with_help(generic),
+        }
     }
 
     pub fn x007(&self, span: Span, name: &str) -> Diagnostic {
@@ -444,14 +790,14 @@ impl<'a> Interp<'a> {
     }
 
     pub fn x007_outer(&self, name: &str, span: Span) -> Diagnostic {
-        Diagnostic::error("X007", span, format!("لا يمكنك تغيير «{name}» داخل الدالة لأنها معرّفة خارجها."))
+        Diagnostic::error("X007", span, format!("لا يمكن تغيير «{name}» داخل الدالة لأنه معرّف خارجها."))
             .with_help(format!(
                 "تستعمل الدالة نسخًا من القيم. أرجع القيمة الجديدة بـ«{kw_return}» وخزّنها خارج الدالة، أو اكتب الدالة بـ«{kw_modify}» لتعديل المتغير الذي تمرّره إليها ({name}).", kw_return = w!(kw.return), kw_modify = w!(kw.modify)))
     }
 
     pub fn x007_target(&self, span: Span) -> Diagnostic {
-        Diagnostic::error("X007", span, "لا يمكنك إسناد قيمة هنا.")
-            .with_help("يجب أن يكون الهدف اسم متغير أو جزءًا منه مثل ق[٠] أو ط.الاسم.")
+        Diagnostic::error("X007", span, "لا يمكنك وضع قيمة في هذا المكان.")
+            .with_help("اكتب في الجهة اليسرى اسم متغير، أو حقلًا مثل «علامة الطالب»، أو عنصرًا مثل ق[1].")
     }
 
     pub fn x008_msg(&self, span: Span, msg: &str, help: &str) -> Diagnostic {
@@ -460,12 +806,23 @@ impl<'a> Interp<'a> {
 
     pub fn x008_count(&self, span: Span, fname: &str, params: Vec<&str>, _given: usize) -> Diagnostic {
         let n = params.len();
-        Diagnostic::error("X008", span, format!("مرّرت وسائط زائدة إلى «{fname}»، وهي تقبل {} فقط.", fmt_int(n as i64)))
-            .with_help(if n == 0 {
-                "لا تقبل هذه الدالة وسائط. اكتبها بأقواس فارغة.".to_string()
-            } else {
-                format!("الوسائط المطلوبة: {}", params.join("، "))
-            })
+        let (msg, help) = if n == 0 {
+            // a function without parameters is called with empty brackets
+            let fix = format!("{fname}()");
+            (format!("مرّرت وسائط زائدة إلى «{fname}»، وهي تقبل {} فقط؛ اكتب: {fix}", fmt_int(n as i64)), "لا تقبل هذه الدالة وسائط. اكتبها بأقواس فارغة.".to_string())
+        } else {
+            (
+                format!("مرّرت وسائط زائدة إلى «{fname}»، وهي تقبل {} فقط: {}", fmt_int(n as i64), params.join("، ")),
+                format!("الوسائط المطلوبة: {}", params.join("، ")),
+            )
+        };
+        let mut d = Diagnostic::error("X008", span, msg).with_help(help);
+        if n == 0 {
+            if let Some(line) = self.fix_line(span, &format!("{fname}()")) {
+                d = d.with_suggestion(line);
+            }
+        }
+        d
     }
 
     pub fn x008_prep(&self, span: Span, fname: &str, prep: &str, preps: Vec<&str>) -> Diagnostic {
@@ -474,7 +831,25 @@ impl<'a> Interp<'a> {
         } else {
             format!("حروف الجر المقبولة: {}.", preps.join("، "))
         };
-        Diagnostic::error("X008", span, format!("«{fname}» لا تقبل «{prep}».")).with_help(help)
+        // without the clause when the function takes no preposition; with the one it takes in its place when it takes one
+        let fixed = if preps.is_empty() {
+            self.line_with_clause(span, None)
+        } else if preps.len() == 1 && preps[0] != prep {
+            self.line_with_clause(span, Some(preps[0]))
+        } else {
+            None
+        };
+        let msg = match (&fixed, preps.as_slice()) {
+            (Some(line), _) => format!("«{fname}» لا تقبل «{prep}»؛ اكتب: {line}"),
+            (None, []) => format!("«{fname}» لا تقبل «{prep}»."),
+            (None, _) if preps.contains(&prep) => format!("«{fname}» لا تقبل «{prep}» أكثر من مرة؛ اكتب «{prep}» مرة واحدة فقط."),
+            (None, _) => format!("«{fname}» لا تقبل «{prep}»؛ المقبول: {}", preps.join("، ")),
+        };
+        let mut d = Diagnostic::error("X008", span, msg).with_help(help);
+        if let Some(line) = fixed {
+            d = d.with_suggestion(line);
+        }
+        d
     }
 
     pub fn x008_unknown_named(&self, span: Span, fname: &str, name: &str, params: Vec<&str>) -> Diagnostic {
@@ -502,8 +877,17 @@ impl<'a> Interp<'a> {
                 ));
             }
         }
-        Diagnostic::error("X008", span, format!("الوسيط «{pname}» مفقود عند استدعاء «{fname}»."))
-            .with_help(help)
+        let call = self.snip(span);
+        let fix = call.starts_with(fname).then(|| format!("{call} {pname}"));
+        let msg = match &fix {
+            Some(f) => format!("الوسيط «{pname}» مفقود عند استدعاء «{fname}»؛ اكتب: {f} (وضع قيمته مكان الاسم)"),
+            None => format!("الوسيط «{pname}» مفقود عند استدعاء «{fname}»."),
+        };
+        let mut d = Diagnostic::error("X008", span, msg).with_help(help);
+        if let Some(line) = fix.and_then(|f| self.fix_line(span, &f)) {
+            d = d.with_suggestion(line);
+        }
+        d
     }
 
     /// The source line that holds the start of `span`.
@@ -533,12 +917,47 @@ impl<'a> Interp<'a> {
 
     pub fn x009(&self, span: Span, v: &Value) -> Diagnostic {
         let src = self.snip(span);
+        // `إذا ح في "aeiou"`: «في» after a value is a preposition of a call, and membership is written `ضمن`
+        if let Some(line) = self.membership_line(span) {
+            return Diagnostic::error("X009", span, format!("لا يمكنك استدعاء «{src}» كدالة (نوعها {}).", v.type_name()))
+                .with_help(format!("«{}» ليست للعضوية في نهج. للعضوية اكتب: {line}", w!(kw.in)))
+                .with_suggestion(line);
+        }
+        // `اطبع اسم "زوجي"`: two things to print are joined by «و»; the name is a variable, not a function
+        if fixes::plain_name(&src) {
+            let line = self.line_of(span);
+            let first = line.split_whitespace().next().unwrap_or("");
+            let after = line.get(first.len()..).unwrap_or("").trim_start();
+            let prints = matches!(crate::config::keyword(&crate::lexer::normalize_ident(first)), Some(crate::config::Kw::Say));
+            let rest = after.strip_prefix(src.as_str()).filter(|r| r.starts_with(' ') && !r.trim().is_empty());
+            if let (true, Some(_), Some(fixed)) = (prints, rest, self.fix_line(span, &format!("{src} {}", w!(kw.and)))) {
+                return Diagnostic::error("X009", span, format!("لا يمكنك استدعاء «{src}» كدالة (نوعها {})؛ لطباعة قيمتين افصل بينهما بـ«{}»: اكتب: {fixed}", v.type_name(), w!(kw.and)))
+                    .with_help(format!("«{src}» متغير وليس دالة، والقيمة بعده تُطبع معه. اكتب «{}» بين القيمتين.", w!(kw.and)))
+                    .with_suggestion(fixed);
+            }
+        }
         Diagnostic::error("X009", span, format!("لا يمكنك استدعاء «{src}» كدالة (نوعها {}).", v.type_name()))
             .with_help(
                 self.paren_arguments(span, &src)
                     .or_else(|| self.step_word_taken(span, &src))
                     .unwrap_or_else(|| "تستدعي الأقواس () الدوال فقط. تحقّق من الاسم ومن عدم وجود أقواس زائدة.".to_string()),
             )
+    }
+
+    /// The line at `span` with the `في` stuck after the value there (`إذا ح في ق`) written `ضمن` (`إذا ح ضمن ق`).
+    #[cold]
+    fn membership_line(&self, span: Span) -> Option<String> {
+        let text = &self.sm.get(span.file).text;
+        let (s, e) = (span.start as usize, span.end as usize);
+        let ls = text.get(..s)?.rfind('\n').map_or(0, |i| i + 1);
+        let le = text.get(e..)?.find('\n').map_or(text.len(), |i| e + i);
+        let after = text.get(e..le)?;
+        let rest = after.trim_start().strip_prefix(w!(kw.in))?;
+        if !rest.starts_with(char::is_whitespace) {
+            return None;
+        }
+        let line = format!("{} {}{rest}", text.get(ls..e)?, w!(kw.within));
+        Some(line.trim().to_string())
     }
 
     /// `ناند (أ مع ب)` is `ناند` of the call `أ مع ب` (as `مطلق (جمع 1 مع 2)` must stay): when `أ` turns out not to be a
@@ -638,7 +1057,7 @@ impl<'a> Interp<'a> {
         let mut d = Diagnostic::error(
             "X013",
             span,
-            format!("{what}: القيمة {} من نوع «{}» والمطلوب «{want}».", short(v), v.type_name()),
+            format!("{what}: القيمة {} من نوع «{}» لكن المطلوب نوع «{want}».", short(v), v.type_name()),
         );
         let hint = match (v, ty.name.name.as_str()) {
             (Value::Int(_) | Value::Big(_) | Value::Float(_), w!(type.text)) => concat!("حوّل العدد إلى نص بـ ", w!(fn.text), "(...)."),
@@ -722,6 +1141,7 @@ impl<'a> Interp<'a> {
             format!("يجب أن يكون الشرط {kw_true} أو خطأ، والقيمة هنا {} (نوعها {}).", short(v), v.type_name(), kw_true = w!(kw.true)),
         )
         .with_help(format!("لا يُقبل مكان صح/خطأ من القيم الأخرى إلا 1 (صح) و0 (خطأ). اكتب مقارنة واضحة مثل {fix}"));
+        d.message = format!("{}؛ اكتب مقارنة: {fix}", d.message.trim_end_matches('.'));
         if let Some(line) = self.fix_line(span, &fix) {
             d = d.with_suggestion(line);
         }
@@ -788,6 +1208,6 @@ impl<'a> Interp<'a> {
 impl Interp<'_> {
     pub(crate) fn x_required(&self, span: Span, ty: &str, method: &str) -> Diagnostic {
         Diagnostic::error("X009", span, format!("لا يمكنك إنشاء «{ty}» لأن الدالة «{method}» فيه بلا جسم."))
-            .with_help("هذا النوع للأنواع التي «مثله». أنشئ واحدًا منها، أو اكتب جسم الدالة.")
+            .with_help("أنشئ نوعًا آخر مبنيًا عليه ولديه جسم لهذه الدالة، أو اكتب جسمها.")
     }
 }

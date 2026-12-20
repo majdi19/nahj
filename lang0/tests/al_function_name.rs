@@ -1,5 +1,6 @@
-//! A function whose name starts with `ال` may be passed around, but not called by name: the call says so (P023, at the
-//! definition for a function of the file), the same from the engine and from the x64 compiler's seed.
+//! A function whose name starts with `ال` is called like any other (`عرّف الأكبر_حسب س` ... `الأكبر_حسب 4`), also one of an
+//! imported file; a name with the article that is a variable (or no function of the file) stays a reference: the call says so
+//! (P001). The same from the engine and from the x64 compiler's seed.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -35,6 +36,26 @@ fn run(program: &Path, args: &[&str], d: &Path) -> (bool, String, String) {
     (o.status.success(), String::from_utf8_lossy(&o.stdout).replace('\r', ""), first.join("\n"))
 }
 
+/// stdout of the program: the engine's, and on Windows the x64 compiler's too (the committed seed).
+fn output(name: &str, files: &[(&str, &str)]) -> String {
+    let d = dir(name, files);
+    let (ok, out, e) = run(Path::new(LANG), &["شغل", "main.nahj"], &d);
+    assert!(ok, "{name}: {out}{e}");
+    if cfg!(windows) {
+        let seed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../نهج-بنهج/بذرة_x64/نهج_x64.exe");
+        let (ok, _, e) = run(&seed, &["main.nahj", "out.exe"], &d);
+        if !ok {
+            // a call of an imported function of that name: the x64 compiler does not read the module while parsing and says so (X031)
+            assert!(e.contains("استدعاء غير مدعوم"), "{name} x64: {e}");
+        } else {
+            let (ok, x64, e) = run(&d.join("out.exe"), &[], &d);
+            assert!(ok && x64 == out, "{name} x64: {x64}{e}\nengine: {out}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&d);
+    out
+}
+
 /// The engine's error, checked to be the x64 compiler's too (Windows: the committed seed).
 fn error(name: &str, files: &[(&str, &str)]) -> String {
     let d = dir(name, files);
@@ -43,44 +64,54 @@ fn error(name: &str, files: &[(&str, &str)]) -> String {
     if cfg!(windows) {
         let seed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../نهج-بنهج/بذرة_x64/نهج_x64.exe");
         let (ok, _, x64) = run(&seed, &["main.nahj", "out.exe"], &d);
-        assert!(!ok, "{name}");
-        assert!(x64.starts_with(&engine), "{name}\nengine:\n{engine}\nx64:\n{x64}");
+        // the x64 compiler words its syntax errors its own way: it must reject too (the engine's text is what is checked)
+        assert!(!ok && !x64.is_empty(), "{name}\nengine:\n{engine}\nx64:\n{x64}");
     }
     let _ = std::fs::remove_dir_all(&d);
     engine
 }
 
 #[test]
-fn a_call_by_name_is_reported_at_the_definition() {
+fn a_function_of_the_file_is_called_by_its_name() {
     let calls = [
-        "اطبع المجموع ق",
-        "المجموع ق",
-        "اطبع المجموع قائمة 1 و 2",
-        "ليكن س = المجموع ق",
-        "اطبع (المجموع ق)",
-        "اطبع طول المجموع ق",
-        "إذا المجموع ق > 0\n    اطبع 1",
-        "اطبع المجموع من ق",
-        "المجموع من ق",
+        ("اطبع المجموع ق", "2\n"),
+        ("المجموع ق", ""),
+        ("اطبع المجموع قائمة 1 و 2", "2\n"),
+        ("ليكن س = المجموع ق\nاطبع س", "2\n"),
+        ("اطبع (المجموع ق)", "2\n"),
+        ("إذا المجموع ق > 0\n    اطبع 1", "1\n"),
+        ("اطبع \"{المجموع ق}\"", "2\n"),
+        ("اطبع المجموع (قائمة 5 و 6 و 7)", "3\n"),
+        ("اطبع (المجموع ق) + (المجموع ق)", "4\n"),
     ];
-    for (i, call) in calls.iter().enumerate() {
-        let e = error(&format!("def{i}"), &[("main.nahj", &format!("{DEF}{call}\n"))]);
-        assert!(e.starts_with("خطأ [P023]: لا يمكن استدعاء الدالة «المجموع»"), "{call}\n{e}");
-        assert!(e.contains("السطر 1، العمود 6") && e.contains("استدعيتها في السطر 4") && e.contains("«مجموع»"), "{call}\n{e}");
+    for (i, (call, want)) in calls.iter().enumerate() {
+        let out = output(&format!("call{i}"), &[("main.nahj", &format!("{DEF}{call}\n"))]);
+        assert_eq!(&out, want, "{call}");
     }
-    // only the engine reads a call inside a text
-    let d = dir("text", &[("main.nahj", &format!("{DEF}اطبع \"{{المجموع ق}}\"\n"))]);
-    let e = run(Path::new(LANG), &["افحص", "main.nahj"], &d).2;
-    assert!(e.starts_with("خطأ [P023]: لا يمكن استدعاء الدالة «المجموع»"), "{e}");
-    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The reported bug: a function with a parameter, named with the article and an underscore.
+#[test]
+fn the_reported_function_name_is_called() {
+    let src = "عرّف الأكبر_حسب س\n    أرجع س * 2\nاطبع الأكبر_حسب 4\nليكن ن = الأكبر_حسب 5\nاطبع ن\n";
+    assert_eq!(output("reported", &[("main.nahj", src)]), "8\n10\n");
+}
+
+/// `العنصر ن من س` stays the built-in with the article, and a variable with the article is still a reference.
+#[test]
+fn the_other_names_with_the_article_do_not_change() {
+    let src = "ليكن ق = قائمة 7 و 8 و 9\nاطبع العنصر 2 من ق\nليكن الاسم = \"س\"\nاطبع الاسم\nعرّف المضاعف س\n    أرجع س * 2\nاطبع المضاعف 4\n";
+    assert_eq!(output("others", &[("main.nahj", src)]), "8\nس\n8\n");
+    let e = error("variable", &[("main.nahj", "ليكن الاسم = 5\nاطبع الاسم 3\n")]);
+    assert!(e.starts_with("خطأ [P001]"), "{e}");
 }
 
 #[test]
-fn an_imported_function_is_reported_at_the_call() {
+fn an_imported_function_is_called_by_its_name() {
     let module = ("وحدتي.نهج", "عرّف المجموع ق\n    أرجع طول ق\n");
-    for (name, call) in [("use0", "اطبع المجموع قائمة 1 و 2"), ("use1", "المجموع قائمة 1 و 2"), ("use2", "المجموع من 3")] {
-        let e = error(name, &[("main.nahj", &format!("استخدم وحدتي\n{call}\n")), module]);
-        assert!(e.starts_with("خطأ [P023]: تبدأ «المجموع»"), "{call}\n{e}");
+    for (name, call, want) in [("use0", "اطبع المجموع قائمة 1 و 2", "2\n"), ("use1", "المجموع قائمة 1 و 2", ""), ("use2", "ليكن ك = المجموع قائمة 4 و 5 و 6\nاطبع ك", "3\n")] {
+        let out = output(name, &[("main.nahj", &format!("استخدم وحدتي\n{call}\n")), module]);
+        assert_eq!(out, want, "{call}");
     }
 }
 

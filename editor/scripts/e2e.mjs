@@ -211,7 +211,7 @@ try {
   await stepClick('lh-inc', 20);
   check('line spacing max 2.3', (await ev(`document.getElementById('lh-val').textContent`)) === '2.3');
   await ev(`document.getElementById('look-reset').click()`);
-  check('reset restores 18 / 1.9 / plex / b', await ev(`document.getElementById('fs-val').textContent === '18' && document.getElementById('lh-val').textContent === '1.9' && document.documentElement.dataset.font === 'plex' && document.documentElement.dataset.colours === 'b'`));
+  check('reset restores 18 / 1.7 / plex / b', await ev(`document.getElementById('fs-val').textContent === '18' && document.getElementById('lh-val').textContent === '1.7' && document.documentElement.dataset.font === 'plex' && document.documentElement.dataset.colours === 'b'`));
   await ev(`document.querySelector('[data-font="naskh"]').click()`);
   check('font option applies instantly', await ev(`document.documentElement.dataset.font === 'naskh' && /Naskh/.test(getComputedStyle(document.querySelector('.cm-scroller')).fontFamily)`));
   check('each font name is written in its own font', await ev(`[...document.querySelectorAll('#menu-look [data-font]')].map((b) => b.style.fontFamily).every((f, i, a) => f && new Set(a).size === 3)`));
@@ -232,7 +232,7 @@ try {
   await c.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?first&t=${Date.now()}` });
   for (let i = 0; i < 100; i++) { await sleep(200); if (await ev(`!!window.__lang`).catch(() => false)) break; }
   const per = await ev(`({ fs: document.documentElement.style.getPropertyValue('--fs'), lh: document.documentElement.style.getPropertyValue('--lh'), font: document.documentElement.dataset.font, col: document.documentElement.dataset.colours, hasInline: [...document.head.querySelectorAll('script:not([src])')].some((s) => s.textContent.includes('nahj.')) })`);
-  check('settings persist after reload (26px, 2.1, naskh, a) via the head script', per.fs === '26px' && per.lh === '2.1' && per.font === 'naskh' && per.col === 'a' && per.hasInline, JSON.stringify(per));
+  check('settings persist after reload (26px, 1.9, naskh, a) via the head script', per.fs === '26px' && per.lh === '1.9' && per.font === 'naskh' && per.col === 'a' && per.hasInline, JSON.stringify(per));
   for (const fs of [14, 26]) {
     for (const w of [900, 1174, 1600]) {
       await open(`&fs=${fs}`, w);

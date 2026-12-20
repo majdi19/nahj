@@ -1,8 +1,9 @@
 ﻿# مثبّت نهج بخطوة وحدة: بياخد مجلد توزيع (من editor\dist.ps1) وبيطلع ملف واحد nahj-<إصدار>-setup.exe.
 # بيترجم Setup.cs بـcsc تبع .NET Framework 4 (موجود بكل ويندوز 10/11): ما في أدوات للتنزيل.
 # الاستعمال:
-#   powershell -ExecutionPolicy Bypass -File إطلاق\مثبّت\ابنِ_المثبّت.ps1 -Source build\dist-test\nahj-0.1.1 [-Out build\installer]
-param([Parameter(Mandatory = $true)][string]$Source, [string]$Out = (Join-Path $(if ($env:NAHJ_BUILD_ROOT) { $env:NAHJ_BUILD_ROOT } else { 'build' }) 'installer'), [string]$Version)
+#   powershell -ExecutionPolicy Bypass -File إطلاق\مثبّت\ابنِ_المثبّت.ps1 -Source build\dist-test\nahj-0.1.1 [-Out build\installer] [-WebView2 MicrosoftEdgeWebView2RuntimeInstallerX64.exe]
+#   -WebView2: مثبّت WebView2 الكامل (Evergreen Standalone x64، من مايكروسوفت، بلا تعديل) بيتضمّن بالمثبّت كمورد ويشتغل بس إذا المكوّن مش مثبّت. بلاه، المثبّت بيرجع للتنزيل.
+param([Parameter(Mandatory = $true)][string]$Source, [string]$Out = (Join-Path $(if ($env:NAHJ_BUILD_ROOT) { $env:NAHJ_BUILD_ROOT } else { 'build' }) 'installer'), [string]$Version, [string]$WebView2)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
@@ -31,12 +32,35 @@ $cli = Join-Path (Split-Path -Parent (Join-Path $stage $engine)) 'nahj.exe'
 if (-not (Test-Path -LiteralPath $cli)) { Copy-Item -LiteralPath (Join-Path $stage $engine) -Destination $cli }
 [IO.File]::WriteAllText((Join-Path $stage 'VERSION.txt'), $Version)
 
+# مورد الإصدار (تبويب التفاصيل، وSmartScreen، وSignPath): اسم منتج واحد لكل ملفات الإصدار («نهج (nahj)» من config.rs) والإصدار من -Version بأربع خانات
+$config = [IO.File]::ReadAllText((Join-Path $here '..\..\lang0\src\config.rs'), [Text.Encoding]::UTF8)
+function Get-ConfigName([string]$Const) {
+    if ($config -notmatch ('pub const ' + $Const + ': &str = "([^"]*)";')) { throw "$Const مش موجود بـlang0\src\config.rs" }
+    return $Matches[1]
+}
+$productName = (Get-ConfigName 'LANG_NAME_AR') + ' (' + (Get-ConfigName 'LANG_BRAND_LATIN') + ')'
+$fileVersion = if ($Version -match '^\d+\.\d+\.\d+$') { "$Version.0" } else { $Version }
+function New-AssemblyInfo([string]$Title) {
+    $path = Join-Path $Out ('AssemblyInfo-' + ($Title -replace '\W', '') + '.cs')
+    $text = @(
+        'using System.Reflection;',
+        "[assembly: AssemblyTitle(`"$Title`")]",
+        "[assembly: AssemblyProduct(`"$productName`")]",
+        "[assembly: AssemblyVersion(`"$fileVersion`")]",
+        "[assembly: AssemblyFileVersion(`"$fileVersion`")]",
+        "[assembly: AssemblyInformationalVersion(`"$Version`")]"
+    ) -join "`r`n"
+    [IO.File]::WriteAllText($path, $text + "`r`n", (New-Object Text.UTF8Encoding($true)))
+    return $path
+}
+$infoSetup = New-AssemblyInfo 'Nahj Setup'
+$infoUninstall = New-AssemblyInfo 'Nahj Uninstall'
 $src = @((Join-Path $here 'Setup.cs'), (Join-Path $here 'WebView2Prerequisite.cs'))
 $refs = '/r:System.dll', '/r:System.Core.dll', '/r:System.Windows.Forms.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll'
 $common = @('/nologo', '/codepage:65001', '/optimize+', '/target:winexe', '/platform:anycpu') + $refs
 
 # 1) المزيل (بلا حزمة) جوّا الحزمة
-& $csc @common '/define:UNINSTALLER' "/out:$(Join-Path $stage 'uninstall.exe')" $src
+& $csc @common '/define:UNINSTALLER' "/out:$(Join-Path $stage 'uninstall.exe')" $src $infoUninstall
 if ($LASTEXITCODE -ne 0) { throw 'فشلت ترجمة المزيل' }
 
 # 2) الحزمة zip بأسماء UTF-8 (بلا مجلد علوي)
@@ -53,14 +77,22 @@ try {
 } finally { $archive.Dispose(); $stream.Dispose() }
 
 # 3) المثبّت (الحزمة مورد مضمّن)
+$res = @("/resource:$payload,payload.zip")
+if ($WebView2) {
+    if (-not (Test-Path -LiteralPath $WebView2 -PathType Leaf)) { throw "ما لقيت مثبّت WebView2: $WebView2" }
+    $sig = Get-AuthenticodeSignature -LiteralPath $WebView2
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation') { throw "توقيع مثبّت WebView2 مش صالح من مايكروسوفت: $($sig.Status)" }
+    $res += "/resource:$((Resolve-Path -LiteralPath $WebView2).Path),webview2.exe"
+}
 $setup = Join-Path $Out "nahj-$Version-setup.exe"
-& $csc @common "/resource:$payload,payload.zip" "/win32icon:$(Join-Path $here '..\..\editor\src-tauri\icons\icon.ico')" "/out:$setup" $src 2>$null
+& $csc @common @res "/win32icon:$(Join-Path $here '..\..\editor\src-tauri\icons\icon.ico')" "/out:$setup" $src $infoSetup 2>$null
 if ($LASTEXITCODE -ne 0) {
     # بلا أيقونة إذا ما في ملف أيقونة
-    & $csc @common "/resource:$payload,payload.zip" "/out:$setup" $src
+    & $csc @common @res "/out:$setup" $src $infoSetup
     if ($LASTEXITCODE -ne 0) { throw 'فشلت ترجمة المثبّت' }
 }
 Remove-Item -LiteralPath $stage -Recurse -Force
 Remove-Item -LiteralPath $payload -Force
+Remove-Item -LiteralPath $infoSetup, $infoUninstall -Force
 $mb = [math]::Round((Get-Item $setup).Length / 1MB, 1)
 Write-Host "المثبّت: $setup ($mb MB)"

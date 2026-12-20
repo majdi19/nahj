@@ -28,7 +28,7 @@ fn path_arg(it: &Interp<'_>, fname: &str, v: &Value, span: Span) -> R<(String, P
             }
             Ok((s.to_string(), it.main_dir.join(&**s)))
         }
-        other => Err(bad_arg(fname, span, other, "مسار (نص)")),
+        other => Err(bad_arg(fname, span, other, "نص هو مسار الملف")),
     }
 }
 
@@ -90,7 +90,7 @@ fn f_write_bytes(it: &mut Interp<'_>, a: Args, span: Span) -> R<Value> {
     super::mem::live(&a.pos[0], span)?;
     let data = match &a.pos[0] {
         Value::Buf(b) if b.w == 0 => b.clone(),
-        other => return Err(bad_arg(name, span, other, "مخزن \"ط8\"")),
+        other => return Err(bad_arg(name, span, other, "مخزن من نوع \"ط8\"")),
     };
     let pv = a.prep(wn!(kw.in)).cloned().unwrap_or(Value::Unit);
     let (p, full) = path_arg(it, name, &pv, span)?;

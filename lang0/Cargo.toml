@@ -1,6 +1,6 @@
 [package]
 name = "lang0"
-version = "0.1.1"
+version = "0.5.0"
 edition = "2021"
 description = "Working codename for an Arabic-first general-purpose programming language"
 license = "MIT OR Apache-2.0"
@@ -23,6 +23,10 @@ lsp-types = { version = "0.97", optional = true }
 serde_json = { version = "1", optional = true }
 serde = { version = "1", optional = true }
 
+[target.'cfg(windows)'.build-dependencies]
+# the Windows version resource of the executables (build.rs); already in the offline registry, nothing else is pulled in
+embed-resource = "3"
+
 [dev-dependencies]
 # the oracle of tests/nfkc_oracle.rs (the shipped NFKC is src/nfkc.rs with compact tables)
 unicode-normalization = "0.1"
@@ -41,12 +45,14 @@ plain-seq = []
 codegen-arduino = []
 # The contract prover (`lang0 تحقق`, drives an external Z3).
 verify = []
+# The opt-in fast path (`lang0 --سريع`, src/fast/): types inferred, Rust emitted, compiled by the user's `rustc`. Native only (never in the wasm).
+fast = []
 # The contracts as tests (`lang0 اختبر`).
 contract-tests = []
 # The canonical formatter (`lang0 نسّق`, wasm `format`).
 fmt = []
 # Everything optional, for the editor / desktop distribution (cargo build --release --features tools).
-tools = ["codegen-python", "codegen-arduino", "verify", "fmt", "packs", "contract-tests"]
+tools = ["codegen-python", "codegen-arduino", "verify", "fmt", "packs", "contract-tests", "fast"]
 # Packs (`استخدم NAME` from a `حزم/` folder) and the clash check between imports. Native only for now: the web core stays
 # without it (size); a lazily loaded web module can turn it on later.
 packs = []

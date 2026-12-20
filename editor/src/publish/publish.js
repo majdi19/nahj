@@ -35,9 +35,24 @@ ${faces.join('')}`;
 
 let kit = null;
 const get = async (file) => { const r = await fetch('./publish/' + file); if (!r.ok) throw new Error(`ملف التصدير «${file}» غير موجود`); return r; };
-async function base64Gzip(bytes) {
+// حمولة الواسم: gzip لـlang0 مكتوبة بـ94 حرفًا من ASCII المطبوع (بلا «<»): كل 9 بايت = 11 حرفًا (1.22 بدل 1.33 بالـbase64).
+// فك الترميز بالصفحة نفسها (player.js: unpack94)، فأي تعديل هون لازم يتعدّل هناك بنفس الجدول والأبجدية.
+const A94 = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).filter((c) => c !== '<').join('');
+const W94 = [0, ...Array.from({ length: 9 }, (_, r) => { let k = 1; while (94n ** BigInt(k) < 256n ** BigInt(r + 1)) k++; return k; })];
+function pack94(bytes) {
+  const out = [];
+  for (let i = 0; i < bytes.length; i += 9) {
+    const r = Math.min(9, bytes.length - i);
+    let v = 0n, s = '';
+    for (let j = 0; j < r; j++) v = (v << 8n) | BigInt(bytes[i + j]);
+    for (let j = 0; j < W94[r]; j++) { s = A94[Number(v % 94n)] + s; v /= 94n; }
+    out.push(s);
+  }
+  return out.join('');
+}
+async function packGzip(bytes) {
   const packed = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-  return base64(packed);
+  return { n: packed.length, text: pack94(packed) };
 }
 function base64(bytes) {
   let s = '';
@@ -51,7 +66,7 @@ function loadKit() {
       ...['player.js', 'player-worker.js', 'player.css'].map((f) => get(f).then((r) => r.text())),
       fontCss(),
     ]);
-    return { engine: await loadLang0(bytes.slice(0)), wasm: await base64Gzip(bytes), player, worker, css: fonts + css };
+    return { engine: await loadLang0(bytes.slice(0)), wasm: await packGzip(bytes), player, worker, css: fonts + css };
   })().catch((e) => { kit = null; throw e; });
   return kit;
 }

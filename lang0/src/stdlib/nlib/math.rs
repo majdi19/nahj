@@ -53,8 +53,8 @@ pub static TABLE: &[(&str, Item)] = &[
     ("nan", Item::K(|| Value::Float(f64::NAN))),
 ];
 
-const DOMAIN: &str = "القيمة خارج المجال المسموح للدالة";
-const RANGE: &str = "النتيجة أكبر من أن تُحمل برقم عشري";
+const DOMAIN: &str = "القيمة التي أعطيتها لهذه الدالة الرياضية خارج المجال الذي تقبله. راجع القيمة التي مررتها.";
+const RANGE: &str = "النتيجة كبيرة جدًا فلا يمكن كتابتها كعدد عشري. استخدم أعدادًا أصغر في هذه العملية.";
 
 /// CPython's rule: NaN from a non-NaN input is a domain error; inf from finite inputs a range error.
 fn fin(inputs: &[f64], r: f64) -> Res {
@@ -219,7 +219,7 @@ fn dist(_: &mut Interp<'_>, a: &[Value]) -> Res {
     arity(a, 2, 2)?;
     let (p, q) = (list(&a[0])?, list(&a[1])?);
     if p.len() != q.len() {
-        return Err("يجب أن يكون للنقطتين العدد نفسه من الإحداثيات".into());
+        return Err("النقطتان ليس لهما العدد نفسه من الإحداثيات (الأرقام)، فلا يمكن الحساب بهما. اجعل في النقطتين العدد نفسه من الأرقام.".into());
     }
     let d = p.iter().zip(q).map(|(x, y)| Ok(num(x)? - num(y)?)).collect::<Result<Vec<f64>, String>>()?;
     fl(norm(&d))
@@ -372,10 +372,11 @@ fn perm(_: &mut Interp<'_>, a: &[Value]) -> Res {
 /// Exact (Shewchuk) sum, like `math.fsum`.
 pub(crate) fn fsum_f64(xs: &[f64]) -> Result<f64, String> {
     let mut partials: Vec<f64> = Vec::new();
-    let (mut special, mut has_special) = (0.0f64, false);
+    let (mut special, mut has_special, mut nan_input) = (0.0f64, false, false);
     for &x0 in xs {
         let mut x = x0;
         if !x.is_finite() {
+            nan_input |= x.is_nan();
             special += x;
             has_special = true;
             continue;
@@ -398,7 +399,8 @@ pub(crate) fn fsum_f64(xs: &[f64]) -> Result<f64, String> {
         partials.push(x);
     }
     if has_special {
-        if special.is_nan() {
+        // NaN من مدخل NaN يبقى NaN؛ خطأ المجال لمجموع inf و-inf فقط
+        if special.is_nan() && !nan_input {
             return Err(DOMAIN.into());
         }
         return Ok(special);
@@ -569,6 +571,8 @@ fn gamma_f(x: f64) -> f64 {
             s += c / (x + i as f64);
         }
         let t = x + G + 0.5;
-        (2.0 * std::f64::consts::PI).sqrt() * t.powf(x + 0.5) * (-t).exp() * s
+        // القوة على مرحلتين كي لا تفيض قبل الضرب بالعامل الصغير
+        let p = t.powf((x + 0.5) / 2.0);
+        (2.0 * std::f64::consts::PI).sqrt() * p * (-t).exp() * p * s
     }
 }

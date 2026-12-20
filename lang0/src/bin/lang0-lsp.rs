@@ -547,16 +547,40 @@ fn reply<T: serde::Serialize>(conn: &Connection, id: RequestId, result: T) -> Re
     Ok(())
 }
 
+/// Decodes the params of a request; on a malformed shape answers `InvalidParams` and yields `None`
+/// (the server keeps running; only a broken connection is an `Err`).
+fn request_params<T: serde::de::DeserializeOwned>(conn: &Connection, id: &RequestId, params: serde_json::Value) -> Res<Option<T>> {
+    match serde_json::from_value::<T>(params) {
+        Ok(p) => Ok(Some(p)),
+        Err(e) => {
+            let msg = format!("معطيات الطلب غير صالحة: {e}");
+            conn.sender.send(Message::Response(Response::new_err(id.clone(), lsp_server::ErrorCode::InvalidParams as i32, msg)))?;
+            Ok(None)
+        }
+    }
+}
+
+/// Same for a notification: there is no one to answer, so the error is logged and the server goes on.
+fn notification_params<T: serde::de::DeserializeOwned>(method: &str, params: serde_json::Value) -> Option<T> {
+    match serde_json::from_value::<T>(params) {
+        Ok(p) => Some(p),
+        Err(e) => {
+            eprintln!("lang0-lsp: معطيات الإشعار «{method}» غير صالحة: {e}");
+            None
+        }
+    }
+}
+
 fn handle_request(conn: &Connection, docs: &HashMap<String, String>, req: Request) -> Res<()> {
     match req.method.as_str() {
         HoverRequest::METHOD => {
-            let p: HoverParams = serde_json::from_value(req.params)?;
+            let Some(p) = request_params::<HoverParams>(conn, &req.id, req.params)? else { return Ok(()) };
             let tdp = p.text_document_position_params;
             let h = docs.get(tdp.text_document.uri.as_str()).and_then(|t| hover(t, tdp.position));
             reply(conn, req.id, h)
         }
         GotoDefinition::METHOD => {
-            let p: GotoDefinitionParams = serde_json::from_value(req.params)?;
+            let Some(p) = request_params::<GotoDefinitionParams>(conn, &req.id, req.params)? else { return Ok(()) };
             let tdp = p.text_document_position_params;
             let found = docs
                 .get(tdp.text_document.uri.as_str())
@@ -564,7 +588,7 @@ fn handle_request(conn: &Connection, docs: &HashMap<String, String>, req: Reques
             reply(conn, req.id, found)
         }
         Completion::METHOD => {
-            let p: CompletionParams = serde_json::from_value(req.params)?;
+            let Some(p) = request_params::<CompletionParams>(conn, &req.id, req.params)? else { return Ok(()) };
             let t = docs
                 .get(p.text_document_position.text_document.uri.as_str())
                 .map(String::as_str)
@@ -572,7 +596,7 @@ fn handle_request(conn: &Connection, docs: &HashMap<String, String>, req: Reques
             reply(conn, req.id, CompletionResponse::Array(completions(t)))
         }
         _ => {
-            let resp = Response::new_err(req.id, lsp_server::ErrorCode::MethodNotFound as i32, "طلب غير مدعوم".into());
+            let resp = Response::new_err(req.id, lsp_server::ErrorCode::MethodNotFound as i32, "هذا الطلب غير مدعوم في محرر نهج حاليًا. جرّب أمرًا آخر في المحرر، أو أبلغ عن الطلب إن كنت تحتاجه.".into());
             conn.sender.send(Message::Response(resp))?;
             Ok(())
         }
@@ -582,13 +606,13 @@ fn handle_request(conn: &Connection, docs: &HashMap<String, String>, req: Reques
 fn handle_notification(conn: &Connection, docs: &mut HashMap<String, String>, n: Notification) -> Res<()> {
     match n.method.as_str() {
         DidOpenTextDocument::METHOD => {
-            let p: lsp_types::DidOpenTextDocumentParams = serde_json::from_value(n.params)?;
+            let Some(p) = notification_params::<lsp_types::DidOpenTextDocumentParams>(&n.method, n.params) else { return Ok(()) };
             let d = p.text_document;
             docs.insert(d.uri.as_str().to_string(), d.text.clone());
             publish(conn, &d.uri, &d.text, Some(d.version))?;
         }
         DidChangeTextDocument::METHOD => {
-            let p: lsp_types::DidChangeTextDocumentParams = serde_json::from_value(n.params)?;
+            let Some(p) = notification_params::<lsp_types::DidChangeTextDocumentParams>(&n.method, n.params) else { return Ok(()) };
             // Full sync: the last change carries the whole text.
             if let Some(change) = p.content_changes.into_iter().last() {
                 docs.insert(p.text_document.uri.as_str().to_string(), change.text.clone());
@@ -596,7 +620,7 @@ fn handle_notification(conn: &Connection, docs: &mut HashMap<String, String>, n:
             }
         }
         DidCloseTextDocument::METHOD => {
-            let p: lsp_types::DidCloseTextDocumentParams = serde_json::from_value(n.params)?;
+            let Some(p) = notification_params::<lsp_types::DidCloseTextDocumentParams>(&n.method, n.params) else { return Ok(()) };
             docs.remove(p.text_document.uri.as_str());
             let clear = PublishDiagnosticsParams::new(p.text_document.uri, vec![], None);
             conn.sender.send(Message::Notification(Notification::new(PublishDiagnostics::METHOD.to_string(), clear)))?;

@@ -476,17 +476,18 @@ impl Gen {
             }
         }
         self.reassigned = re;
-        self.recursive = self.detect_recursion(&defs);
+        self.recursive = self.detect_recursion(&defs, &mdefs);
     }
 
-    fn detect_recursion(&self, defs: &[FnDef]) -> bool {
-        // call graph over user functions (by name); a cycle means recursion
+    fn detect_recursion(&self, defs: &[FnDef], mdefs: &[FnDef]) -> bool {
+        // call graph over user functions and type methods (both called by name); a cycle means recursion
         let mut graph: HashMap<String, HashSet<String>> = HashMap::new();
-        for d in defs {
+        let method_names: HashSet<&str> = mdefs.iter().map(|d| d.name.name.as_str()).collect();
+        for d in defs.iter().chain(mdefs.iter()) {
             let mut names = vec![];
             names_in_block(&d.body, &mut names);
-            let calls: HashSet<String> = names.into_iter().filter(|n| self.fns.contains_key(n)).collect();
-            graph.insert(d.name.name.clone(), calls);
+            let calls: HashSet<String> = names.into_iter().filter(|n| self.fns.contains_key(n) || method_names.contains(n.as_str())).collect();
+            graph.entry(d.name.name.clone()).or_default().extend(calls);
         }
         fn reaches(g: &HashMap<String, HashSet<String>>, from: &str, target: &str, seen: &mut HashSet<String>) -> bool {
             for n in g.get(from).into_iter().flatten() {
@@ -630,6 +631,7 @@ impl Gen {
                         wpf!(fn.append) => args.iter().find(|a| a.name.as_ref().map_or(false, |n| n.name == wn!(kw.to))),
                         wpf!(fn.remove) => args.iter().find(|a| a.name.as_ref().map_or(false, |n| n.name == wn!(kw.from))),
                         wpf!(fn.put) => args.iter().find(|a| a.name.as_ref().map_or(false, |n| n.name == wn!(kw.in))),
+                        _ if h.name == crate::parser::PUT_HIDDEN => args.iter().find(|a| a.name.as_ref().map_or(false, |n| n.name == wn!(kw.in))),
                         wpf!(fn.sort) | wpf!(fn.reverse) => args.iter().find(|a| a.name.is_none()),
                         _ => None,
                     };
@@ -677,6 +679,12 @@ impl Gen {
     // ------------------------------------------------------------ name resolution
 
     fn builtin_id(&self, name: &str) -> Option<&'static str> {
+        if name == crate::parser::INDEX_FN {
+            return Some("index");
+        }
+        if name == crate::parser::PUT_HIDDEN {
+            return Some("put");
+        }
         let f = fold(name);
         Some(match f.as_str() {
             wpf!(fn.say) | wpf!(fn.print) => "say",
@@ -719,6 +727,9 @@ impl Gen {
             wpf!(fn.type_of) => "typeof",
             wpf!(fn.ord) => "ord",
             wpf!(fn.chr) => "chr",
+            wpf!(fn.upper) => "upper",
+            wpf!(fn.lower) => "lower",
+            wpf!(fn.slice) => "slice",
             wpf!(lib.files.read) => "read",
             wpf!(lib.files.write) => "write",
             wpf!(lib.files.append) => "append_file",

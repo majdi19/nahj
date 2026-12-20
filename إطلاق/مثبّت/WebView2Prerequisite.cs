@@ -4,30 +4,42 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Runtime.InteropServices;
+using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
+using Microsoft.Win32;
 
 static class WebView2Prerequisite
 {
+    // The offline installer is embedded as the resource "webview2.exe" (Microsoft's Evergreen Standalone Installer, x64, unmodified).
+    // It runs only when no WebView2 Runtime is registered. The download below is a fallback for setup files built without the resource.
     const string BootstrapperUrl = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
     const string DownloadPage = "https://developer.microsoft.com/microsoft-edge/webview2/";
-    const string BootstrapperName = "MicrosoftEdgeWebview2Setup.exe";
-    const int MissingRuntime = 3;
+    const string InstallerName = "MicrosoftEdgeWebView2RuntimeInstallerX64.exe";
+    const string ResourceName = "webview2.exe";
+    // Documented client key of the Evergreen Runtime; its "pv" value is the installed version.
+    const string ClientKey = @"EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
     const int MaxBootstrapperBytes = 8 * 1024 * 1024;
     const int RequestTimeout = 20000;
 
     public static void Ensure(string editor, Action<string> log)
     {
-        if (RuntimeAvailable(editor)) {
+        if (RuntimeInstalled(log)) {
             log("WebView2: available");
             return;
         }
 
         string temp = Path.Combine(Path.GetTempPath(), "nahj-webview2-" + Guid.NewGuid().ToString("N"));
-        string setup = Path.Combine(temp, BootstrapperName);
+        string setup = Path.Combine(temp, InstallerName);
+        bool bundled = false;
         try {
             Directory.CreateDirectory(temp);
-            log("WebView2: downloading Microsoft Evergreen Bootstrapper");
-            DownloadBootstrapper(setup);
+            bundled = ExtractBundled(setup);
+            if (bundled) {
+                log("WebView2: not installed; running the bundled offline installer");
+            } else {
+                log("WebView2: not installed and no bundled installer; downloading Microsoft Evergreen Bootstrapper");
+                DownloadBootstrapper(setup);
+            }
             Process launch;
             // Keep the verified file read-only until the launcher has opened it.
             using (var locked = new FileStream(setup, FileMode.Open, FileAccess.Read, FileShare.Read)) {
@@ -35,13 +47,13 @@ static class WebView2Prerequisite
                     throw new InvalidOperationException("تعذر التحقق من توقيع مايكروسوفت على ملف التثبيت.");
                 launch = Process.Start(StartInfo(setup, "/silent /install"));
             }
-            using (var bootstrapper = launch) {
-                if (bootstrapper == null || !bootstrapper.WaitForExit(5 * 60 * 1000))
+            using (var installer = launch) {
+                if (installer == null || !installer.WaitForExit(5 * 60 * 1000))
                     throw new TimeoutException("استغرق تثبيت المكوّن أكثر من خمس دقائق.");
-                log("WebView2: bootstrapper exit 0x" + bootstrapper.ExitCode.ToString("X8", CultureInfo.InvariantCulture));
-                if (!RuntimeAvailable(editor))
+                log("WebView2: installer exit 0x" + installer.ExitCode.ToString("X8", CultureInfo.InvariantCulture));
+                if (!RuntimeInstalled(log))
                     throw new InvalidOperationException("لم يصبح المكوّن جاهزًا بعد التثبيت. رمز مثبّت مايكروسوفت 0x" +
-                        bootstrapper.ExitCode.ToString("X8", CultureInfo.InvariantCulture) + ".");
+                        installer.ExitCode.ToString("X8", CultureInfo.InvariantCulture) + ".");
             }
             log("WebView2: available after installing");
         }
@@ -49,12 +61,27 @@ static class WebView2Prerequisite
             log("WebView2: " + e);
             throw new InvalidOperationException(
                 "يتطلب مِداد مكوّن WebView2 Runtime. تعذر تجهيزه تلقائيًا.\n\n" +
-                "تحقق من اتصال الإنترنت، أو ثبّت WebView2 Runtime من صفحة مايكروسوفت الرسمية، ثم أعد تشغيل مثبّت نهج.\n" +
+                (bundled
+                    ? "أعد تشغيل مثبّت نهج، فإن تكرر الخطأ فثبّت WebView2 Runtime من صفحة مايكروسوفت الرسمية ثم أعد التشغيل.\n"
+                    : "تحقق من اتصال الإنترنت، أو ثبّت WebView2 Runtime من صفحة مايكروسوفت الرسمية، ثم أعد تشغيل مثبّت نهج.\n") +
                 "\u202A" + DownloadPage + "\u202C", e);
         }
         finally {
             try { if (File.Exists(setup)) File.Delete(setup); } catch (IOException) {} catch (UnauthorizedAccessException) {}
             try { if (Directory.Exists(temp)) Directory.Delete(temp); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        }
+    }
+
+    static bool ExtractBundled(string file)
+    {
+        using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName)) {
+            if (input == null) return false;
+            using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                var buffer = new byte[1 << 20];
+                int count;
+                while ((count = input.Read(buffer, 0, buffer.Length)) > 0) output.Write(buffer, 0, count);
+            }
+            return true;
         }
     }
 
@@ -67,19 +94,33 @@ static class WebView2Prerequisite
         };
     }
 
-    static bool RuntimeAvailable(string editor)
+    // The documented detection: a non-empty "pv" under the Evergreen client key, machine-wide (64-bit view, WOW6432Node)
+    // or per-user. A 32-bit machine keeps the key outside WOW6432Node. "0.0.0.0" means removed.
+    static bool RuntimeInstalled(Action<string> log)
     {
-        using (var probe = Process.Start(StartInfo(editor, "--check-webview2"))) {
-            if (probe == null) throw new InvalidOperationException("تعذّر تشغيل فحص مكوّن WebView2.");
-            if (!probe.WaitForExit(15000)) {
-                try { probe.Kill(); } catch (InvalidOperationException) {}
-                throw new TimeoutException("انتهت مهلة فحص مكوّن WebView2.");
+        var places = new[] {
+            new KeyPlace(RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\" + ClientKey),
+            new KeyPlace(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\" + ClientKey),
+            new KeyPlace(RegistryHive.CurrentUser, @"Software\Microsoft\" + ClientKey)
+        };
+        foreach (var place in places) {
+            using (var root = RegistryKey.OpenBaseKey(place.Hive, RegistryView.Registry64))
+            using (var key = root.OpenSubKey(place.SubKey)) {
+                string pv = key == null ? null : key.GetValue("pv") as string;
+                if (!string.IsNullOrEmpty(pv) && pv != "0.0.0.0") {
+                    log("WebView2: registered " + place.Hive + "\\" + place.SubKey + " pv=" + pv);
+                    return true;
+                }
             }
-            if (probe.ExitCode == 0) return true;
-            if (probe.ExitCode == MissingRuntime) return false;
-            throw new InvalidOperationException("تعذّر فحص تشغيل مِداد. رمز الخروج " +
-                probe.ExitCode.ToString(CultureInfo.InvariantCulture) + ".");
         }
+        return false;
+    }
+
+    struct KeyPlace
+    {
+        public RegistryHive Hive;
+        public string SubKey;
+        public KeyPlace(RegistryHive hive, string path) { Hive = hive; SubKey = path; }
     }
 
     static bool MicrosoftHttps(Uri url)

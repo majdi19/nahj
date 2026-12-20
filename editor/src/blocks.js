@@ -171,6 +171,8 @@ export function initBlockMap({ box, view, touch }) {
         return item;
       }));
       const used = new Set(value.list.map((b) => b.kind));
+      // وسم الألوان بيفيد لما يكون في أكثر من لون؛ لون واحد وحده بلا معنى
+      legend.hidden = used.size < 2;
       legend.replaceChildren(...Object.entries(KINDS).filter(([k]) => used.has(k)).map(([k, label]) => el('span', 'bm-key bm-' + k, label)));
     }
     const at = blockAt(value.list, v.state.doc.lineAt(v.state.selection.main.head).from);

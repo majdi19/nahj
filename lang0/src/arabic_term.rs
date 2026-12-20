@@ -114,6 +114,8 @@ impl<W: Write> ArabicOut<W> {
 impl<W: Write> Write for ArabicOut<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if mode() == Mode::Logical {
+            // ما حُجز قبل الإطفاء يخرج أولًا ليبقى ترتيب المخرجات كما كُتب
+            self.emit(self.line.len())?;
             return self.inner.write(buf);
         }
         self.line.extend_from_slice(buf);
